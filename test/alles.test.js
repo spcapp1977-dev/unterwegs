@@ -1,0 +1,78 @@
+import test, { after, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { einzelfahrt, kodiere, starte } from './attrappe.js';
+
+let server, hafas, westbahn, api;
+before(async () => {
+  server = await starte(4012);
+  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4012/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4012/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4012/strom' });
+  hafas = await import('../lib/hafas.js');
+  westbahn = await import('../lib/westbahn.js');
+  api = { fahrzeuge: (await import('../api/fahrzeuge.js')).GET, westbahn: (await import('../api/westbahn.js')).GET, fahrt: (await import('../api/fahrt.js')).GET };
+});
+after(() => { server.closeAllConnections(); server.close(); });
+const ruf = (n, q = '') => api[n](new Request(`http://x/api/${n}?${q}`));
+
+test('Linien werden richtig entpackt (echtes Beispiel aus der ÖBB-Auskunft)', async () => {
+  const { linie } = await import('../lib/geo.js');
+  const [erster] = linie('qqw_Hclvy@bTsKvSqN');
+  assert.ok(Math.abs(erster[0] - 47.311765) < 1e-4 && Math.abs(erster[1] - 9.622584) < 1e-4);
+  assert.deepEqual(linie(kodiere([[48.1, 16.3], [47.05, 9.7]])), [[48.1, 16.3], [47.05, 9.7]]);
+});
+test('Österreich-Umriss', async () => {
+  const { inOesterreich } = await import('../lib/geo.js');
+  assert.ok(inOesterreich(48.2, 16.37)); assert.ok(inOesterreich(47.26, 11.4)); assert.ok(inOesterreich(47.503, 9.74));
+  assert.ok(!inOesterreich(48.14, 11.56)); assert.ok(!inOesterreich(48.148, 17.107));
+});
+test('Verspätung über Mitternacht und mit Tagesvorsatz', () => {
+  assert.equal(hafas.verspaetung('235500', '01000300'), 8);
+  assert.equal(hafas.verspaetung('131000', '131200'), 2);
+  assert.equal(hafas.verspaetung('000200', '235900'), -3);
+});
+test('Zugarten und Betreiber', () => {
+  const k = (catOutS, cls) => hafas.kategorie({ cls, prodCtx: { catOutS } });
+  assert.deepEqual([k('RJX', 1), k('ICE', 1), k('Bsv', 2), k('NJ', 4096), k('s', 32), k('U', 256), k('str', 512), k('obu', 64)], ['rj', 'fern', 'sev', 'nacht', 's', 'u', 'bim', 'bus']);
+  assert.equal(hafas.kurz('RegioBus Steiermark | Österreichische Postbus Aktiengesellschaft'), 'RegioBus Steiermark | Postbus');
+  assert.equal(hafas.kurz('Wiener Linien GmbH & Co KG'), 'Wiener Linien');
+  assert.equal(hafas.kurz('Dr.Richard Kärnten GmbH & Co KG'), 'Dr.Richard Kärnten');
+  assert.equal(hafas.kurz('Loacker Tours Gesellschaft m.b.H'), 'Loacker Tours');
+  assert.equal(hafas.kurz('Linz Linien AG'), 'Linz Linien');
+  assert.equal(hafas.kurz('WESTbahn Management GmbH'), 'Westbahn');
+  assert.equal(hafas.kurz('Salzburg AG - O-Bus'), 'Salzburg AG - O-Bus');
+});
+test('Wiener Ortszeit im Sommer und Winter', () => {
+  assert.equal(westbahn.wienerZeit('2026-12-29T13:05:18.684'), Date.UTC(2026, 11, 29, 12, 5, 18, 684));
+  assert.equal(westbahn.wienerZeit('2026-07-01T13:00:00'), Date.UTC(2026, 6, 1, 11));
+});
+test('Westbahn: Stillstand und fertige Fahrten fallen weg', () => {
+  const jetzt = westbahn.wienerZeit('2026-12-29T13:00:00');
+  const fahrt = { trid: 1, trainnr: '910', stid1: 1, stid2: 8, pdep: '2026-12-29T12:00:00', parr: '2026-12-29T14:30:00' };
+  const strom = (t) => westbahn.lies(`data: {"timestamp":"${t}","payload":{"latitude":48.1,"longitude":14.9},"trid":1,"type":"location"}\n\ndata: {"times`);
+  assert.equal(westbahn.verbinde(strom('2026-12-29T12:59:50'), [fahrt], jetzt)[0].n, 'WB 910');
+  assert.equal(westbahn.verbinde(strom('2026-12-29T12:30:00'), [fahrt], jetzt).length, 0);
+  assert.equal(westbahn.verbinde(strom('2026-12-29T12:59:50'), [{ ...fahrt, parr: '2026-12-29T12:10:00' }], jetzt).length, 0);
+});
+test('Schnittstellen liefern Fahrzeuge und weisen Unsinn ab', async () => {
+  const zug = await (await ruf('fahrzeuge', 'g=zug')).json();
+  assert.equal(zug.v.filter((f) => f.k === 'wb' && /^WB 90\d$/.test(f.n)).length, 10);
+  assert.ok(zug.v.length > 50 && zug.v.every((f) => f.id && f.k && f.p));
+  assert.ok((await (await ruf('fahrzeuge', 'g=bus&x=6&y=2')).json()).v.length > 50);
+  assert.equal((await (await ruf('westbahn')).json()).v.length, 12);
+  assert.equal((await ruf('fahrzeuge', 'g=bus&x=99&y=0')).status, 400);
+  assert.equal((await ruf('fahrzeuge', 'g=toString')).status, 400);
+  assert.equal((await ruf('fahrt', 'id=irgendwas')).status, 400);
+});
+test('Fahrtverlauf mit Ausfall', () => {
+  const { halte, strecke } = hafas.uebersetzeFahrt(einzelfahrt());
+  assert.equal(halte.length, 6); assert.equal(halte[0].v, 4); assert.equal(halte[4].x, true); assert.equal(strecke.length, 6);
+});
+test('Zugangscode und fehlender ÖBB-Zugang', async () => {
+  process.env.ZUGANGSCODE = 'geheim';
+  const r = await ruf('westbahn');
+  assert.equal(r.status, 401); assert.equal(r.headers.get('cache-control'), 'no-store');
+  assert.equal((await ruf('westbahn', 'k=geheim')).status, 200);
+  delete process.env.ZUGANGSCODE;
+  const aid = process.env.HAFAS_AID; delete process.env.HAFAS_AID;
+  assert.equal((await ruf('fahrzeuge', 'g=stadt&x=0&y=0')).status, 503);
+  process.env.HAFAS_AID = aid;
+});

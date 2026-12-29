@@ -1,0 +1,14 @@
+{
+  "name": "unterwegs",
+  "version": "0.1.0",
+  "description": "Live-Karte der öffentlichen Verkehrsmittel in Österreich",
+  "type": "module",
+  "license": "MIT",
+  "private": true,
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env lokal.js",
+    "probe": "node test/attrappe.js karte",
+    "test": "node --test test/alles.test.js"
+  }
+}

@@ -1,0 +1,415 @@
+const ARTEN = {
+  wb: ['Westbahn', '#1268b3'], rj: ['Railjet', '#971b2f'], fern: ['Fernzüge', '#b8501a'], nacht: ['Nachtzüge', '#3a2f86'],
+  regio: ['Regionalzüge', '#46586a'], s: ['S-Bahn', '#087e8b'], u: ['U-Bahn', '#6b3fa0'], bim: ['Bim', '#c4262e'],
+  bus: ['Bus', '#8a6100'], sev: ['Ersatzverkehr', '#6b5b4d'], schiff: ['Schiff', '#23708f'],
+};
+const U_BAHN = { U1: '#d3202c', U2: '#93579f', U3: '#c96a14', U4: '#1a8a42', U6: '#8a5a2c' };
+const REIHUNG = ['bus', 'sev', 'bim', 'schiff', 'u', 's', 'regio', 'fern', 'nacht', 'rj', 'wb'];
+const RASTER = { west: 9.5, sued: 46.3, breite: 1.1, hoehe: 0.7, spalten: 7, zeilen: 4 };
+const NAH = 10; // ab dieser Zoomstufe kommen Stadtverkehr und Busse dazu
+const $ = (id) => document.getElementById(id);
+const farbe = (f) => (f.k === 'u' && U_BAHN[f.n]) || ARTEN[f.k][1];
+
+const merke = {
+  lies(k) { try { return localStorage.getItem(k); } catch { return null; } },
+  setz(k, v) { try { localStorage.setItem(k, v); } catch { /* privat */ } },
+};
+let code = new URLSearchParams(location.hash.slice(1)).get('code') || merke.lies('code') || '';
+if (location.hash.includes('code=')) { merke.setz('code', code); history.replaceState(null, '', location.pathname); }
+
+// ---------- Karte ----------
+const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxBounds: [[44.8, 6.5], [50.6, 20.2]] })
+  .fitBounds([[46.4, 9.6], [49.0, 17.1]]);
+if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
+L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
+  bounds: [[46.35, 9.4], [49.04, 17.2]], maxZoom: 18,
+  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Positionen ohne Gewähr',
+}).addTo(karte);
+karte.attributionControl.setPrefix(false);
+const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
+const stift = flaeche.getContext('2d');
+const route = L.polyline([], { weight: 5, opacity: 0.75, interactive: false }).addTo(karte);
+
+// ---------- Daten ----------
+const quellen = new Map(); // Schlüssel -> { t, ms, v: Map, geholt }
+const gezeigt = new Map(); // Fahrt -> zuletzt gezeichnete Position, für weiche Übergänge
+const stoerung = {};
+let gesperrt = false;
+
+async function hole(pfad, werte = {}) {
+  const q = new URLSearchParams(werte);
+  if (code) q.set('k', code);
+  const r = await fetch(`/api/${pfad}?${q}`, { signal: AbortSignal.timeout(25_000) });
+  const d = await r.json().catch(() => ({}));
+  if (r.status === 401) frageCode();
+  if (!r.ok) throw new Error(d.fehler || 'quelle-gestoert');
+  return d;
+}
+
+const laufend = new Set();
+const versucht = new Map();
+async function lade(schluessel, pfad, werte, quelle) {
+  if (laufend.has(schluessel)) return;
+  laufend.add(schluessel);
+  versucht.set(schluessel, Date.now());
+  try {
+    const d = await hole(pfad, werte);
+    const vorher = quellen.get(schluessel);
+    const v = new Map(d.v.map((f) => [f.id, vorbereitet(f, d, vorher)]));
+    quellen.set(schluessel, { t: d.t, v, geholt: Date.now() });
+    delete stoerung[quelle];
+  } catch (e) {
+    stoerung[quelle] = e.message;
+    const alt = quellen.get(schluessel);
+    if (alt && Date.now() - alt.t > 180_000) quellen.delete(schluessel);
+  } finally {
+    laufend.delete(schluessel);
+  }
+  auswerten();
+}
+
+/** Legt fest, von wo nach wo und in welcher Zeit sich ein Fahrzeug bewegt. */
+function vorbereitet(f, d, vorher) {
+  f.start = d.t;
+  f.dauer = d.ms;
+  f.suche = `${f.n} ${f.b} ${f.z} ${ARTEN[f.k][0]} ${f.k === 'rj' ? 'RJ RJX' : ''}`.toLowerCase();
+  if (f.gps) {
+    // GPS: vom letzten bekannten Punkt zum neuen gleiten
+    const alt = vorher?.v.get(f.id);
+    const nah = alt && karte.distance(alt.p, f.p) < 4000;
+    f.w = nah ? [alt.p, f.p] : undefined;
+    f.start = Date.now();
+    f.dauer = 10_000;
+    if (nah && karte.distance(alt.p, f.p) < 30) f.kurs = alt.kurs;
+  }
+  if (f.w) {
+    f.laengen = [0];
+    for (let i = 1; i < f.w.length; i++) {
+      const [a, b] = [f.w[i - 1], f.w[i]];
+      f.laengen.push(f.laengen[i - 1] + Math.hypot(b[0] - a[0], (b[1] - a[1]) * 0.67));
+    }
+  }
+  return f;
+}
+
+function ort(f, jetzt) {
+  const gesamt = f.laengen?.at(-1);
+  if (!gesamt) return { lat: f.p[0], lon: f.p[1], kurs: f.kurs };
+  const s = Math.max(0, Math.min(1, (jetzt - f.start) / f.dauer)) * gesamt;
+  let i = 1;
+  while (i < f.laengen.length - 1 && f.laengen[i] < s) i++;
+  const [a, b] = [f.w[i - 1], f.w[i]];
+  const anteil = (s - f.laengen[i - 1]) / (f.laengen[i] - f.laengen[i - 1] || 1);
+  if (b[0] !== a[0] || b[1] !== a[1]) f.kurs = Math.atan2((b[1] - a[1]) * 0.67, b[0] - a[0]);
+  return { lat: a[0] + (b[0] - a[0]) * anteil, lon: a[1] + (b[1] - a[1]) * anteil, kurs: f.kurs };
+}
+
+function felder() {
+  const { west, sued, breite, hoehe, spalten, zeilen } = RASTER;
+  const g = karte.getBounds();
+  const zwischen = (v, max) => Math.max(0, Math.min(max, v));
+  const x0 = Math.floor((g.getWest() - west) / breite), x1 = Math.floor((g.getEast() - west) / breite);
+  const y0 = Math.floor((g.getSouth() - sued) / hoehe), y1 = Math.floor((g.getNorth() - sued) / hoehe);
+  const liste = [];
+  if (x1 < 0 || y1 < 0 || x0 >= spalten || y0 >= zeilen) return liste;
+  for (let x = zwischen(x0, spalten - 1); x <= zwischen(x1, spalten - 1); x++) {
+    for (let y = zwischen(y0, zeilen - 1); y <= zwischen(y1, zeilen - 1); y++) liste.push([x, y]);
+  }
+  return liste;
+}
+
+function aktualisiere() {
+  if (document.hidden || gesperrt) return;
+  const reif = (k, ms) => Date.now() - Math.max(quellen.get(k)?.geholt || 0, versucht.get(k) || 0) > ms;
+  if (will('wb') && reif('wb', 9_500)) lade('wb', 'westbahn', {}, 'wb');
+  if (['rj', 'fern', 'nacht', 'regio', 's', 'sev', 'schiff'].some(will) && reif('zug', 27_000)) lade('zug', 'fahrzeuge', { g: 'zug' }, 'oebb');
+  if (karte.getZoom() < NAH) return;
+  for (const [x, y] of felder()) {
+    for (const [g, noetig] of [['stadt', will('u') || will('bim')], ['bus', will('bus')]]) {
+      const k = `${g}/${x}/${y}`;
+      if (noetig && reif(k, 27_000)) lade(k, 'fahrzeuge', { g, x, y }, 'oebb');
+    }
+  }
+}
+
+// ---------- Filter ----------
+const gewaehlt = new Set((merke.lies('arten') || '').split(',').filter((k) => k in ARTEN));
+let sichtbar = [];
+let alle = [];
+const will = (k) => !gewaehlt.size || gewaehlt.has(k);
+
+for (const [k, [name, ton]] of Object.entries(ARTEN)) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.dataset.k = k;
+  b.style.setProperty('--farbe', ton);
+  b.innerHTML = `<i></i>${name} <span></span>`;
+  b.setAttribute('aria-pressed', gewaehlt.has(k));
+  b.onclick = () => {
+    if (!gewaehlt.delete(k)) gewaehlt.add(k);
+    b.setAttribute('aria-pressed', gewaehlt.has(k));
+    merke.setz('arten', [...gewaehlt].join(','));
+    aktualisiere();
+    auswerten();
+  };
+  $('arten').append(b);
+}
+$('text').oninput = $('betreiber').onchange = $('spaet').onchange = () => auswerten();
+$('mehr').onclick = () => {
+  $('tafel').hidden = !$('tafel').hidden;
+  $('mehr').setAttribute('aria-expanded', !$('tafel').hidden);
+};
+$('suche').onsubmit = (e) => {
+  e.preventDefault();
+  $('text').blur();
+  if (!$('text').value.trim() || !sichtbar.length) return;
+  const einer = sichtbar.length === 1 && sichtbar[0];
+  karte.fitBounds(L.latLngBounds(sichtbar.map((f) => f.p)), { paddingTopLeft: [40, 130], paddingBottomRight: [60, 60], maxZoom: 12, animate: !einer });
+  if (einer) waehle(einer);
+};
+
+function auswerten() {
+  const einmal = new Map();
+  for (const q of quellen.values()) {
+    if (Date.now() - q.t > 180_000) continue; // veraltet: lieber nicht anzeigen
+    for (const [id, f] of q.v) einmal.set(id, f);
+  }
+  // Die Westbahn kommt doppelt: GPS hat Vorrang, die ÖBB-Auskunft steuert die Halte bei.
+  const gps = new Map();
+  for (const f of einmal.values()) if (f.gps) gps.set(f.n, f);
+  for (const [id, f] of einmal) {
+    const echt = f.k === 'wb' && !f.gps && gps.get(f.n);
+    if (echt) { echt.fahrt = id; einmal.delete(id); }
+  }
+  alle = [...einmal.values()];
+  const worte = $('text').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
+  const betreiber = $('betreiber').value;
+  const spaet = $('spaet').checked;
+  const passt = alle.filter((f) => (!betreiber || f.b === betreiber) && (!spaet || f.v >= 5) && worte.every((w) => f.suche.includes(w)));
+  sichtbar = passt.filter((f) => will(f.k)).sort((a, b) => REIHUNG.indexOf(a.k) - REIHUNG.indexOf(b.k));
+  for (const id of gezeigt.keys()) if (!einmal.has(id)) gezeigt.delete(id);
+
+  const zahl = {};
+  for (const f of passt) zahl[f.k] = (zahl[f.k] || 0) + 1;
+  for (const b of $('arten').children) b.querySelector('span').textContent = zahl[b.dataset.k] || '';
+  $('mehr').classList.toggle('an', Boolean(betreiber || spaet));
+
+  const namen = [...new Set([...alle.map((f) => f.b), betreiber].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
+  if ($('betreiber').options.length - 1 !== namen.length || namen.some((n, i) => $('betreiber').options[i + 1].value !== n)) {
+    $('betreiber').replaceChildren(new Option('Alle Betreiber', ''), ...namen.map((n) => new Option(n, n)));
+    $('betreiber').value = betreiber;
+  }
+  if (offen) { const neu = einmal.get(offen.id); if (neu) { offen = neu; kopfzeile(); } }
+  meldung();
+}
+
+function meldung() {
+  const teile = [];
+  const lange = karte.getZoom() < NAH && ['u', 'bim', 'bus'].some(will);
+  if (sichtbar.length) teile.push(`${sichtbar.length} unterwegs`);
+  else if (quellen.size && !lange) teile.push('Nichts gefunden');
+  if (lange) teile.push('Busse, Bim und U-Bahn beim Hineinzoomen');
+  if (stoerung.oebb === 'oebb-nicht-eingerichtet') teile.push('ÖBB-Zugang fehlt noch');
+  else if (stoerung.oebb) teile.push('ÖBB-Auskunft gerade nicht erreichbar');
+  if (stoerung.wb && stoerung.wb !== 'westbahn-aus') teile.push('Westbahn gerade nicht erreichbar');
+  const text = teile.filter(Boolean).join(' · ') || (quellen.size ? '' : 'Lade …');
+  if ($('stand').textContent !== text) $('stand').textContent = text;
+}
+
+// ---------- Zeichnen ----------
+function groesse() {
+  const { x, y } = karte.getSize();
+  const d = Math.min(devicePixelRatio || 1, 2);
+  flaeche.width = x * d; flaeche.height = y * d;
+  flaeche.style.width = `${x}px`; flaeche.style.height = `${y}px`;
+  stift.setTransform(d, 0, 0, d, 0, 0);
+}
+karte.on('resize', groesse);
+groesse();
+
+const dunkel = matchMedia('(prefers-color-scheme: dark)');
+function zeichen(c, f, x, y, kurs, r) {
+  const ton = farbe(f);
+  const plan = f.v == null && !f.gps;
+  const rand = dunkel.matches ? '#10171d' : '#fff';
+  if (f.gps) { c.beginPath(); c.arc(x, y, r + 5, 0, 7); c.fillStyle = `${ton}40`; c.fill(); }
+  if (kurs != null && r > 3.5) {
+    c.save(); c.translate(x, y); c.rotate(kurs);
+    c.beginPath(); c.moveTo(0, -r - 6); c.lineTo(r * 0.75, -r + 1); c.lineTo(-r * 0.75, -r + 1); c.closePath();
+    c.fillStyle = ton; c.fill(); c.restore();
+  }
+  c.beginPath(); c.arc(x, y, r, 0, 7);
+  c.fillStyle = plan ? rand : ton; c.fill();
+  c.lineWidth = plan ? 2 : 1.5; c.strokeStyle = plan ? ton : rand; c.stroke();
+}
+
+let treffer = [];
+function zeichne() {
+  const { x: breite, y: hoehe } = karte.getSize();
+  const zoom = karte.getZoom();
+  const jetzt = Date.now();
+  stift.clearRect(0, 0, breite, hoehe);
+  stift.font = '600 12px Barlow, sans-serif';
+  stift.textBaseline = 'middle';
+  treffer = [];
+  const schilder = new Set();
+  for (const f of sichtbar) {
+    const o = ort(f, jetzt);
+    const p = karte.latLngToContainerPoint([o.lat, o.lon]);
+    // Kleine Sprünge nach neuen Daten weich ausgleichen
+    let g = gezeigt.get(f.id);
+    if (!g || g.zoom !== zoom) g = { lat: o.lat, lon: o.lon, zoom };
+    g.lat += (o.lat - g.lat) * 0.12; g.lon += (o.lon - g.lon) * 0.12;
+    gezeigt.set(f.id, g);
+    const q = karte.latLngToContainerPoint([g.lat, g.lon]);
+    if (Math.hypot(q.x - p.x, q.y - p.y) < 160) { p.x = q.x; p.y = q.y; } else { g.lat = o.lat; g.lon = o.lon; }
+    if (p.x < -40 || p.y < -40 || p.x > breite + 40 || p.y > hoehe + 40) continue;
+    const gross = ['wb', 'rj', 'fern', 'nacht'].includes(f.k);
+    const r = (zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
+    zeichen(stift, f, p.x, p.y, o.kurs, r);
+    treffer.push([p.x, p.y, f, r]);
+  }
+  // Schilder zuletzt, wichtige zuerst, überlappende weglassen
+  const ab = { wb: 7, rj: 8, fern: 8, nacht: 8, regio: 10, s: 10, sev: 10, schiff: 10, u: 12, bim: 13, bus: 13 };
+  for (let i = treffer.length - 1; i >= 0; i--) {
+    const [x, y, f, r] = treffer[i];
+    if (offen?.id !== f.id && zoom < ab[f.k] && sichtbar.length > 40) continue;
+    const w = stift.measureText(f.n).width + 9;
+    const [sx, sy] = [x + r + 5, y - 9];
+    const zellen = [];
+    for (let a = Math.floor(sx / 14); a <= (sx + w) / 14; a++) for (let b = Math.floor(sy / 14); b <= (sy + 18) / 14; b++) zellen.push(a * 10_000 + b);
+    if (offen?.id !== f.id && zellen.some((z) => schilder.has(z))) continue;
+    zellen.forEach((z) => schilder.add(z));
+    stift.fillStyle = farbe(f);
+    stift.beginPath(); stift.roundRect(sx, sy, w, 18, 4); stift.fill();
+    stift.fillStyle = '#fff';
+    stift.fillText(f.n, sx + 4.5, y + 0.5);
+  }
+}
+let zuletzt = 0;
+const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
+let bewegt = false;
+karte.on('move', () => { bewegt = true; });
+karte.on('zoomstart', () => { flaeche.style.opacity = 0; });
+karte.on('zoomend', () => { flaeche.style.opacity = 1; bewegt = true; });
+(function bild(t) {
+  if (bewegt || t - zuletzt > (ruhig.matches ? 1000 : 50)) { zeichne(); zuletzt = t; bewegt = false; }
+  requestAnimationFrame(bild);
+})(0);
+
+for (const c of document.querySelectorAll('[data-probe]')) {
+  const s = c.getContext('2d'); s.scale(2, 2);
+  zeichen(s, { gps: { k: 'wb', gps: 1 }, echt: { k: 'rj', v: 0 }, plan: { k: 'rj', v: null } }[c.dataset.probe], 14, 16, 0, 6);
+}
+
+// ---------- Details ----------
+let offen = null;
+karte.on('click', (e) => {
+  const { x, y } = e.containerPoint;
+  const d = (t) => Math.hypot(t[0] - x, t[1] - y);
+  const nah = treffer.filter((t) => d(t) < 24).sort((a, b) => d(a) - d(b))[0];
+  if (nah) waehle(nah[2]); else schliesse();
+});
+addEventListener('keydown', (e) => { if (e.key === 'Escape') schliesse(); });
+
+function schliesse() { offen = null; $('blatt').hidden = true; route.setLatLngs([]); }
+
+const el = (art, klasse, text) => { const n = document.createElement(art); if (klasse) n.className = klasse; if (text != null) n.textContent = text; return n; };
+function lage(v) {
+  if (v == null) return el('span', '', 'Keine Echtzeitdaten');
+  return v > 0 ? el('span', 'spaet', `${v} Min. verspätet`) : el('span', 'gut', v < 0 ? `${-v} Min. früher` : 'Pünktlich');
+}
+
+/** Erster Halt, dessen Abfahrt noch bevorsteht (Vergleich in Wiener Ortszeit). */
+function naechsterHalt(halte) {
+  const uhr = new Date().toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
+  const i = halte.findIndex((h) => { let d = min(h.i || h.s) - min(uhr); if (d < -720) d += 1440; if (d > 720) d -= 1440; return d >= 0; });
+  return i < 0 ? halte.length : i;
+}
+
+async function waehle(f) {
+  offen = f;
+  route.setLatLngs([]);
+  const b = $('blatt');
+  b.style.setProperty('--farbe', farbe(f));
+  const kopf = el('div', 'kopfzeile'), halte = el('div');
+  b.replaceChildren(kopf, halte);
+  b.hidden = false;
+  b.scrollTop = 0;
+  kopfzeile();
+  // Fahrzeug in den freien Teil der Karte holen, falls das Blatt es verdeckt
+  if (innerWidth < 760) {
+    const o = ort(f, Date.now()), y = karte.latLngToContainerPoint([o.lat, o.lon]).y;
+    if (y > innerHeight * 0.44) karte.panBy([0, y - innerHeight * 0.32]);
+  }
+  const fahrt = f.gps ? f.fahrt : f.id;
+  if (!fahrt) return;
+  halte.append(el('p', 'leise', 'Halte werden geladen …'));
+  try {
+    const d = await hole('fahrt', { id: fahrt });
+    if (offen?.id !== f.id) return;
+    route.setStyle({ color: farbe(f) }).setLatLngs(d.strecke);
+    const ol = el('ol');
+    const weiter = naechsterHalt(d.halte);
+    d.halte.forEach((h, i) => {
+      const li = el('li', i < weiter ? 'vorbei' : '');
+      li.append(el('span', h.x ? 'aus' : '', h.n));
+      const zeit = el('time', h.v > 0 ? 'spaet' : '', h.i || h.s);
+      li.append(zeit);
+      const zusatz = [h.x && 'entfällt', h.g && `Steig ${h.g}`, h.v > 0 && `geplant ${h.s}`].filter(Boolean).join(', ');
+      if (zusatz) li.append(el('small', '', zusatz));
+      ol.append(li);
+    });
+    halte.replaceChildren(ol);
+  } catch {
+    if (offen?.id === f.id) halte.replaceChildren(el('p', 'leise', 'Die Halte sind gerade nicht abrufbar.'));
+  }
+}
+
+function kopfzeile() {
+  const f = offen, kopf = $('blatt').firstElementChild;
+  if (!f || !kopf) return;
+  const oben = el('div', 'oben');
+  const zu = el('button', 'zu', '×');
+  zu.setAttribute('aria-label', 'Schließen');
+  zu.onclick = schliesse;
+  oben.append(el('span', 'schild', f.n), el('h2', '', f.z || ARTEN[f.k][0]), zu);
+  const p = el('p');
+  p.append(lage(f.v));
+  if (f.kmh != null) p.append(`, ${f.kmh} km/h`);
+  if (f.h) p.append(`, nächster Halt ${f.h}${f.hz ? ` (geplant ${f.hz})` : ''}`);
+  const art = f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
+  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, art].filter(Boolean).join(' · '));
+  // Fokus auf dem Schließen-Knopf behalten, wenn sich der Kopf erneuert
+  const fokus = document.activeElement?.classList.contains('zu');
+  kopf.replaceChildren(oben, p, klein);
+  if (fokus) zu.focus();
+}
+
+// ---------- Standort, Zugang, Takt ----------
+let ich;
+$('standort').onclick = () => karte.locate({ setView: true, maxZoom: 14 });
+karte.on('locationfound', (e) => { ich?.remove(); ich = L.circleMarker(e.latlng, { radius: 7, color: '#fff', weight: 3, fillColor: '#1268b3', fillOpacity: 1, interactive: false }).addTo(karte); });
+karte.on('locationerror', () => { $('stand').textContent = 'Standort nicht verfügbar. Bitte im Browser erlauben.'; });
+
+function frageCode() {
+  if (gesperrt) return;
+  gesperrt = true;
+  $('tor').showModal();
+}
+$('tor').addEventListener('cancel', (e) => e.preventDefault());
+$('tor').addEventListener('close', () => {
+  code = $('code').value.trim();
+  merke.setz('code', code);
+  gesperrt = false;
+  versucht.clear();
+  aktualisiere();
+});
+
+karte.on('moveend', () => { aktualisiere(); meldung(); });
+document.addEventListener('visibilitychange', aktualisiere);
+setInterval(aktualisiere, 2_000);
+setInterval(auswerten, 15_000);
+aktualisiere();
+meldung();

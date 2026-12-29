@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Unterwegs – Öffis in Österreich live</title>
+<meta name="description" content="Live-Karte der Züge, Busse, Bims und U-Bahnen in Österreich.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#17324d">
+<link rel="icon" href="/symbol.svg" type="image/svg+xml">
+<link rel="manifest" href="/app.webmanifest">
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<link rel="stylesheet" href="/stil.css">
+</head>
+<body>
+<div id="karte" aria-label="Karte"></div>
+
+<header id="kopf">
+  <form id="suche" role="search">
+    <input id="text" type="search" placeholder="Zug, Linie, Ziel oder Betreiber" aria-label="Suchen" autocomplete="off" enterkeyhint="search">
+    <button type="button" id="mehr" aria-expanded="false" aria-controls="tafel">Filter</button>
+  </form>
+  <div id="arten" role="group" aria-label="Verkehrsmittel"></div>
+  <section id="tafel" hidden>
+    <label>Betreiber
+      <select id="betreiber"><option value="">Alle Betreiber</option></select>
+    </label>
+    <label class="haken"><input type="checkbox" id="spaet"> Nur mit mindestens 5 Minuten Verspätung</label>
+    <ul id="legende">
+      <li><canvas data-probe="gps" width="56" height="56"></canvas> Echte GPS-Position (Westbahn)</li>
+      <li><canvas data-probe="echt" width="56" height="56"></canvas> Berechnet aus Fahrplan und Echtzeitdaten</li>
+      <li><canvas data-probe="plan" width="56" height="56"></canvas> Berechnet nur aus dem Fahrplan</li>
+    </ul>
+  </section>
+</header>
+
+<button id="standort" aria-label="Meinen Standort zeigen">
+  <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+</button>
+
+<p id="stand" role="status"></p>
+
+<aside id="blatt" hidden aria-label="Details zur Fahrt"></aside>
+
+<dialog id="tor">
+  <form method="dialog">
+    <h1>Zugangscode</h1>
+    <p>Diese Karte ist vorerst für einen kleinen Kreis freigegeben.</p>
+    <input id="code" type="text" autocomplete="off" autocapitalize="off" aria-label="Zugangscode">
+    <button>Karte öffnen</button>
+  </form>
+</dialog>
+
+<script src="/vendor/leaflet.js"></script>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
