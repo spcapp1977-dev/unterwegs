@@ -1,14 +1,14 @@
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
-import { einzelfahrt, kodiere, starte } from './attrappe.js';
+import { einzelfahrt, kodiere, starte, wahrePositionen, wienerMonitor, wienerNetz } from './attrappe.js';
 
 let server, hafas, westbahn, api;
 before(async () => {
   server = await starte(4012);
-  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4012/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4012/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4012/strom' });
+  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4012/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4012/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4012/strom', WIENERLINIEN_URL: 'http://localhost:4012/wl' });
   hafas = await import('../lib/hafas.js');
   westbahn = await import('../lib/westbahn.js');
-  api = { fahrzeuge: (await import('../api/fahrzeuge.js')).GET, westbahn: (await import('../api/westbahn.js')).GET, fahrt: (await import('../api/fahrt.js')).GET };
+  api = { fahrzeuge: (await import('../api/fahrzeuge.js')).GET, westbahn: (await import('../api/westbahn.js')).GET, wien: (await import('../api/wien.js')).GET, fahrt: (await import('../api/fahrt.js')).GET };
 });
 after(() => { server.closeAllConnections(); server.close(); });
 const ruf = (n, q = '') => api[n](new Request(`http://x/api/${n}?${q}`));
@@ -75,4 +75,50 @@ test('Zugangscode und fehlender ÖBB-Zugang', async () => {
   const aid = process.env.HAFAS_AID; delete process.env.HAFAS_AID;
   assert.equal((await ruf('fahrzeuge', 'g=stadt&x=0&y=0')).status, 503);
   process.env.HAFAS_AID = aid;
+});
+
+test('Wien: geschätzte Positionen treffen die wahren', async () => {
+  const { baueNetz, rechne } = await import('../lib/wienerlinien.js');
+  const n = wienerNetz(), netz = baueNetz(n.linien, n.haltepunkte, n.fahrwegverlaeufe);
+  assert.equal(netz.strecken.length, 10);
+  assert.equal(netz.strecken.find((s) => s.name === '1').halte.length, 28); // reguläre Strecke, nicht die Kurzführung
+  let schlecht = 0, gesamt = 0, summe = 0;
+  for (let m = 0; m < 60; m += 7) {
+    const jetzt = Date.UTC(2026, 11, 29, 12, m, 13);
+    const wahr = wahrePositionen(n, jetzt), gefunden = [];
+    for (const p of netz.pakete) {
+      const e = rechne(p.strecken, wienerMonitor(n, p.punkte, jetzt).data.monitors, jetzt);
+      for (const f of e.v) {
+        if (f.w[1] > 0) continue; // fährt erst los
+        const [a, ta, b, tb] = f.w, s = Math.min(1, -ta / (tb - ta || 1));
+        const [A, B] = [e.orte[a], e.orte[b]];
+        gefunden.push({ n: f.n, z: f.z, v: f.v, lat: A[0] + (B[0] - A[0]) * s, lon: A[1] + (B[1] - A[1]) * s });
+      }
+    }
+    assert.ok(Math.abs(gefunden.length - wahr.length) <= wahr.length * 0.08, `${gefunden.length} statt ${wahr.length}`);
+    for (const w of wahr) {
+      const d = Math.min(...gefunden.filter((g) => g.n === w.n && g.z.endsWith(`${w.r}`)).map((g) => Math.hypot((g.lat - w.lat) * 111320, (g.lon - w.lon) * 74250)));
+      gesamt++; summe += Math.min(d, 2000); if (!(d < 400)) schlecht++;
+    }
+  }
+  console.log(`mittlerer Fehler ${Math.round(summe / gesamt)} m, daneben ${schlecht} von ${gesamt}`);
+  assert.ok(schlecht / gesamt < 0.05);
+});
+test('Wien: falsche Koordinaten werden zwischen die Nachbarn gesetzt', async () => {
+  const { berichtige } = await import('../lib/wienerlinien.js');
+  const halte = [48.21, 48.215, 48.175, 48.225, 48.23].map((lat, i) => ({ id: `${i}`, lat, lon: 16.39 }));
+  const neu = berichtige(halte, 1200);
+  assert.equal(neu.length, 5); assert.ok(Math.abs(neu[2].lat - 48.22) < 1e-9);
+  assert.equal(berichtige([48.21, 48.215, 48.22].map((lat, i) => ({ id: `${i}`, lat, lon: 16.39, fraglich: i === 0 })), 1200).length, 2);
+});
+test('Wien: Pakete, Taktsperre und Abschalten', async () => {
+  const { pakete } = await (await ruf('wien')).json();
+  assert.deepEqual(pakete.map((p) => p.k), ['u', 'bim', 'bus']);
+  assert.ok((await (await ruf('wien', 'p=u0')).json()).v.length > 5);
+  assert.equal((await ruf('wien', 'p=u0')).status, 200); // aus dem Zwischenspeicher
+  assert.equal((await ruf('wien', 'p=bim1')).status, 429); // zweite Abfrage zu früh
+  assert.equal((await ruf('wien', 'p=quatsch')).status, 400);
+  process.env.WIENERLINIEN_AUS = '1';
+  assert.equal((await ruf('wien')).status, 503);
+  delete process.env.WIENERLINIEN_AUS;
 });

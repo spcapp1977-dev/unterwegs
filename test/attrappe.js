@@ -44,9 +44,74 @@ export function einzelfahrt() {
     journey: { polyG: { polyXL: [0] }, stopL: ORTE.slice(0, 6).map((_, i) => ({ locX: i, ...(i ? { aTimeS: hms(720 + i * 40), aTimeR: hms(724 + i * 40) } : {}), ...(i < 5 ? { dTimeS: hms(722 + i * 40), dTimeR: hms(726 + i * 40), dPltfS: { txt: String(i + 1) } } : {}), aCncl: i === 4 || undefined })) } };
 }
 
+// Kleines Wiener Netz mit bekannten Positionen: [LineID, Name, Art, Halte, Takt in Minuten, m/s]
+const WL = [[304, 'U4', 'ptMetro', 20, 4, 9], [101, '1', 'ptTram', 28, 7, 4.2], [162, '62', 'ptTram', 26, 8, 4.5], [413, '13A', 'ptBusCity', 18, 6, 4], [431, '31A', 'ptBusCity', 24, 10, 5.5]];
+const START = Date.UTC(2026, 0, 1);
+export function wienerNetz() {
+  const halte = [], verlauf = [], strecken = [];
+  WL.forEach(([id, name, art, n, takt, tempo], l) => {
+    const w = l * 1.1 + 0.3, abst = art === 'ptMetro' ? 0.0075 : 0.0035;
+    const orte = Array.from({ length: n }, (_, i) => ({ lat: 48.2085 + Math.sin(w) * (i - n / 2) * abst * 0.7 + Math.sin(i / 3) * 0.002, lon: 16.3725 + Math.cos(w) * (i - n / 2) * abst }));
+    for (const r of [1, 2]) {
+      const folge = r === 1 ? orte : [...orte].reverse();
+      let zeit = 0;
+      const h = folge.map((o, i) => {
+        if (i) zeit += Math.round(Math.hypot((o.lat - folge[i - 1].lat) * 111320, (o.lon - folge[i - 1].lon) * 74250) * 1.15 / tempo / 60 + 0.2) * 60 || 60;
+        const x = { id: 1000 + l * 100 + (r - 1) * 50 + i, ...o, soll: zeit * 1000 };
+        halte.push([x.id, 60200000 + l * 100 + i, `${name} Halt ${i}`, 'Wien', 49000001, x.lon.toFixed(7), x.lat.toFixed(7)]);
+        return x;
+      });
+      h.forEach((x, i) => verlauf.push([id, r, i, x.id, r]));
+      h.slice(3, 9).forEach((x, i) => verlauf.push([id, r + 10, i, x.id, r])); // Kurzführung, darf nicht gewählt werden
+      strecken.push({ id, name, r, h, takt: takt * 60_000 });
+    }
+  });
+  const csv = (k, z) => [k, ...z.map((x) => x.join(';'))].join('\r\n');
+  return { strecken, linien: csv('LineID;LineText;SortingHelp;Realtime;MeansOfTransport', WL.map((l) => [l[0], l[1], l[0], 1, l[2]])),
+    haltepunkte: csv('StopID;DIVA;StopText;Municipality;MunicipalityID;Longitude;Latitude', halte), fahrwegverlaeufe: csv('LineID;PatternID;StopSeqCount;StopID;Direction', verlauf) };
+}
+const spaet = (s, n) => ((n * 7 + s.id + s.r) % 5) * 45_000; // jede Fahrt hat ihre eigene Verspätung
+export function wahrePositionen(netz, jetzt) {
+  const liste = [];
+  for (const s of netz.strecken) {
+    for (let n = Math.floor((jetzt - START - 7200e3) / s.takt); n <= (jetzt - START) / s.takt; n++) {
+      const t = jetzt - (START + n * s.takt + spaet(s, n)), i = s.h.findIndex((x) => x.soll > t);
+      if (t < 0 || i < 1) continue;
+      const [a, b] = [s.h[i - 1], s.h[i]], f = (t - a.soll) / (b.soll - a.soll);
+      liste.push({ n: s.name, r: s.r, lat: a.lat + (b.lat - a.lat) * f, lon: a.lon + (b.lon - a.lon) * f, v: Math.round(spaet(s, n) / 60_000) });
+    }
+  }
+  return liste;
+}
+export function wienerMonitor(netz, punkte, jetzt) {
+  const iso = (t) => `${new Date(t + 3600e3).toISOString().slice(0, 23)}+0100`;
+  const monitors = [];
+  for (const s of netz.strecken) {
+    s.h.slice(0, -1).forEach((x) => {
+      if (!punkte.has(String(x.id))) return;
+      const departure = [];
+      for (let n = Math.floor((jetzt - START - 7200e3) / s.takt); ; n++) {
+        const p = START + n * s.takt + x.soll, echt = p + spaet(s, n);
+        if (p > jetzt + 70 * 60_000) break;
+        if (echt > jetzt) departure.push({ departureTime: { timePlanned: iso(p), timeReal: iso(echt) }, vehicle: { name: s.name, towards: `Ziel ${s.name}${s.r}`, richtungsId: String(s.r), linienId: s.id } });
+      }
+      monitors.push({ locationStop: { properties: { attributes: { rbl: x.id } } }, lines: [{ name: s.name, departures: { departure } }] });
+    });
+  }
+  return { message: { messageCode: 1, value: 'OK' }, data: { monitors } };
+}
+
+export const schalter = { oebb: true };
 const wien = (ms) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).replace(' ', 'T');
 export function starte(port) {
+  const netz = wienerNetz();
   const server = createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://x');
+    if (url.pathname === '/schalter') { schalter.oebb = url.searchParams.get('oebb') === '1'; return res.end('ok'); }
+    if (req.url === '/hafas' && !schalter.oebb) { res.writeHead(500); return res.end(); }
+    const tabelle = url.pathname.match(/ogd-(\w+)\.csv$/)?.[1];
+    if (tabelle) return res.end(netz[tabelle]);
+    if (url.pathname === '/wl/monitor') return res.end(JSON.stringify(wienerMonitor(netz, new Set(url.searchParams.getAll('stopId')), Date.now())));
     if (req.url === '/hafas') {
       let t = ''; for await (const s of req) t += s;
       const { meth, req: r } = JSON.parse(t).svcReqL[0];
@@ -69,6 +134,7 @@ export function starte(port) {
 
 if (process.argv[2] === 'karte') {
   await starte(4011);
-  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom' });
+  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom', WIENERLINIEN_URL: 'http://localhost:4011/wl' });
+  if (process.argv[3] === 'ohne-oebb') delete process.env.HAFAS_AID;
   await import('../lokal.js');
 }

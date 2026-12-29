@@ -5,7 +5,7 @@ import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const wurzel = fileURLToPath(new URL('./public', import.meta.url));
-const api = Object.fromEntries(await Promise.all(['fahrzeuge', 'westbahn', 'fahrt'].map(async (n) => [`/api/${n}`, (await import(`./api/${n}.js`)).GET])));
+const api = Object.fromEntries(await Promise.all(['fahrzeuge', 'westbahn', 'fahrt', 'wien', 'status'].map(async (n) => [`/api/${n}`, (await import(`./api/${n}.js`)).GET])));
 const art = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain; charset=utf-8' };
 
 createServer(async (req, res) => {
