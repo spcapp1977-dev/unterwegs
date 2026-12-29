@@ -59,6 +59,7 @@ async function lade(schluessel, pfad, werte, quelle) {
     quellen.set(schluessel, { t: d.t, v, geholt: Date.now() });
     delete stoerung[quelle];
   } catch (e) {
+    if (e.message === 'zugangscode') return; // der Code-Dialog ist schon offen
     stoerung[quelle] = e.message;
     const alt = quellen.get(schluessel);
     if (alt && Date.now() - alt.t > 180_000) quellen.delete(schluessel);
@@ -212,6 +213,7 @@ function meldung() {
   if (stoerung.oebb === 'oebb-nicht-eingerichtet') teile.push('ÖBB-Zugang fehlt noch');
   else if (stoerung.oebb) teile.push('ÖBB-Auskunft gerade nicht erreichbar');
   if (stoerung.wb && stoerung.wb !== 'westbahn-aus') teile.push('Westbahn gerade nicht erreichbar');
+  if (gesperrt) teile.length = 0;
   const text = teile.filter(Boolean).join(' · ') || (quellen.size ? '' : 'Lade …');
   if ($('stand').textContent !== text) $('stand').textContent = text;
 }
@@ -396,7 +398,11 @@ karte.on('locationerror', () => { $('stand').textContent = 'Standort nicht verf�
 function frageCode() {
   if (gesperrt) return;
   gesperrt = true;
+  $('falsch').hidden = !code;
+  $('code').value = code;
+  $('code').setAttribute('aria-invalid', Boolean(code));
   $('tor').showModal();
+  $('code').select();
 }
 $('tor').addEventListener('cancel', (e) => e.preventDefault());
 $('tor').addEventListener('close', () => {

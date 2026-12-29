@@ -46,7 +46,8 @@
   <form method="dialog">
     <h1>Zugangscode</h1>
     <p>Diese Karte ist vorerst für einen kleinen Kreis freigegeben.</p>
-    <input id="code" type="text" autocomplete="off" autocapitalize="off" aria-label="Zugangscode">
+    <input id="code" type="text" autocomplete="off" autocapitalize="off" aria-label="Zugangscode" aria-describedby="falsch">
+    <p id="falsch" role="alert" hidden>Dieser Code stimmt nicht. Bitte prüfe Groß- und Kleinschreibung.</p>
     <button>Karte öffnen</button>
   </form>
 </dialog>
