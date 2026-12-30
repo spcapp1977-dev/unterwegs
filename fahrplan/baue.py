@@ -26,6 +26,9 @@ BEKANNT = {66: "Railway", 73: "Salzburg Flex", 74: "Linz AG Flex", 75: "Vorarlbe
            77: "Upper Austria Flex", 78: "Carinthia Flex", 79: "Styria Flex", 80: "Eastern Region Flex"}
 
 
+PORTAL_GESTOERT = 75  # Rückgabewert: später noch einmal versuchen
+
+
 def anfrage(url, daten=None, kopf=None, ziel=None, frist=120):
     r = urllib.request.Request(url, data=daten, headers={"User-Agent": "unterwegs-karte (github.com/spcapp1977-dev/unterwegs)", **(kopf or {})})
     with urllib.request.urlopen(r, timeout=frist) as a:
@@ -68,6 +71,7 @@ def lade(ordner, heute):
         if not jahr:
             continue
         pfad = os.path.join(ordner, f"{s['id']}.zip")
+        grund = ""
         for versuch in (1, 2):
             try:
                 with open(pfad, "wb") as f:
@@ -76,14 +80,17 @@ def lade(ordner, heute):
                 break
             except urllib.error.HTTPError as e:
                 grund = f"Status {e.code} {e.read(160).decode('utf-8', 'replace')}"
-                if e.code in (401, 403): print(f"  {s['nameEn']}: abgelehnt, {grund}. Ist die Lizenz im Portal bestätigt?"); versuch = 2
+                if e.code in (401, 403): grund = "abgelehnt, " + grund; print(f"  {s['nameEn']}: {grund}. Ist die Lizenz im Portal bestätigt?"); break
                 else: print(f"  {s['nameEn']}: {grund}")
             except OSError as e:
                 print(f"  {s['nameEn']}: Versuch {versuch} gescheitert ({e})")
             if versuch == 2: break
             time.sleep(10)
-        else: continue
-        if not zipfile.is_zipfile(pfad): continue
+        if not zipfile.is_zipfile(pfad):
+            if not dateien and s is saetze[0] and "abgelehnt" not in grund:
+                print("Das Portal liefert gerade nichts. Nächster Versuch beim nächsten Lauf.")
+                sys.exit(PORTAL_GESTOERT)
+            continue
         print(f"  {s['nameEn']} {jahr}: {os.path.getsize(pfad) / 1e6:.1f} MB")
         dateien.append((s["nameEn"], pfad))
     return dateien

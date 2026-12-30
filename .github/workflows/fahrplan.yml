@@ -1,7 +1,7 @@
 name: Fahrplan aufbereiten
 on:
   schedule:
-    - cron: "17 1 * * *"   # täglich, 2:17 Uhr Winterzeit
+    - cron: "17 */3 * * *"   # alle drei Stunden nachsehen, neu gebaut wird nur einmal am Tag
   workflow_dispatch:
 permissions:
   contents: write
@@ -13,6 +13,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - name: Herunterladen und aufbereiten
+        id: bau
         env:
           MVO_BENUTZER: ${{ secrets.MVO_BENUTZER }}
           MVO_PASSWORT: ${{ secrets.MVO_PASSWORT }}
@@ -21,8 +22,17 @@ jobs:
             echo "::error::MVO_BENUTZER und MVO_PASSWORT fehlen noch (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-          python3 -u fahrplan/baue.py "$RUNNER_TEMP/fahrplan"
+          if [ "${{ github.event_name }}" = schedule ]; then
+            stand=$(curl -sf -m 30 https://raw.githubusercontent.com/${{ github.repository }}/fahrplan/index.json | python3 -c 'import json,sys; print(json.load(sys.stdin)["erzeugt"])' || echo 0)
+            if [ $(( $(date +%s) - stand )) -lt 72000 ]; then echo "Der Fahrplan ist noch frisch."; exit 0; fi
+          fi
+          code=0
+          python3 -u fahrplan/baue.py "$RUNNER_TEMP/fahrplan" || code=$?
+          if [ $code = 75 ]; then echo "::warning::Das Portal der Verkehrsverbünde antwortet nicht, nächster Versuch in drei Stunden."; exit 0; fi
+          [ $code = 0 ] && echo "fertig=ja" >> "$GITHUB_OUTPUT"
+          exit $code
       - name: Im Zweig fahrplan ablegen
+        if: steps.bau.outputs.fertig == 'ja'
         run: |
           cd "$RUNNER_TEMP/fahrplan"
           # Vercel soll diesen Datenzweig nicht als Website veröffentlichen

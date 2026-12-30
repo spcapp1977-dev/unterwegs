@@ -52,7 +52,7 @@ Die Wiener Linien erlauben höchstens eine Abfrage alle 15 Sekunden und wünsche
 
 Wo es keine Live-Quelle gibt, zeigt die Karte hohle Punkte nach Fahrplan. Rangfolge: ÖBB live, dann Wiener Linien, dann Fahrplan. Sobald die ÖBB-Auskunft liefert, verschwindet der Fahrplan.
 
-Die Daten bereitet GitHub jede Nacht auf (`.github/workflows/fahrplan.yml`, `fahrplan/baue.py`) und legt sie im Zweig `fahrplan` ab. Einrichtung:
+Die Daten bereitet GitHub einmal täglich auf (`.github/workflows/fahrplan.yml`, `fahrplan/baue.py`) und legt sie im Zweig `fahrplan` ab. Einrichtung:
 
 1. Auf data.mobilitaetsverbuende.at ein kostenloses Konto anlegen und dort die Lizenz bestätigen.
 2. Im GitHub-Repo unter „Settings“, „Secrets and variables“, „Actions“ zwei Secrets anlegen: `MVO_BENUTZER` und `MVO_PASSWORT`.
