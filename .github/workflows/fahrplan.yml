@@ -25,6 +25,8 @@ jobs:
       - name: Im Zweig fahrplan ablegen
         run: |
           cd "$RUNNER_TEMP/fahrplan"
+          # Vercel soll diesen Datenzweig nicht als Website veröffentlichen
+          echo '{"git":{"deploymentEnabled":false}}' > vercel.json
           git init -q -b fahrplan
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
