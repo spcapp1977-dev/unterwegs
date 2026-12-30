@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Herunterladen und aufbereiten
         env:
           MVO_BENUTZER: ${{ secrets.MVO_BENUTZER }}
@@ -21,7 +21,7 @@ jobs:
             echo "::error::MVO_BENUTZER und MVO_PASSWORT fehlen noch (Settings > Secrets and variables > Actions)."
             exit 1
           fi
-          python3 fahrplan/baue.py "$RUNNER_TEMP/fahrplan"
+          python3 -u fahrplan/baue.py "$RUNNER_TEMP/fahrplan"
       - name: Im Zweig fahrplan ablegen
         run: |
           cd "$RUNNER_TEMP/fahrplan"

@@ -21,9 +21,14 @@ RASTER = dict(west=9.5, sued=46.3, breite=1.1, hoehe=0.7, spalten=7, zeilen=4)  
 
 
 # ---------- Herunterladen ----------
-def anfrage(url, daten=None, kopf=None, ziel=None):
+# Falls die Datensatzliste im Portal nicht antwortet (Stand Dezember 2026)
+BEKANNT = {66: "Railway", 73: "Salzburg Flex", 74: "Linz AG Flex", 75: "Vorarlberg Flex", 76: "Tyrol Flex",
+           77: "Upper Austria Flex", 78: "Carinthia Flex", 79: "Styria Flex", 80: "Eastern Region Flex"}
+
+
+def anfrage(url, daten=None, kopf=None, ziel=None, frist=120):
     r = urllib.request.Request(url, data=daten, headers={"User-Agent": "unterwegs-karte (github.com/spcapp1977-dev/unterwegs)", **(kopf or {})})
-    with urllib.request.urlopen(r, timeout=300) as a:
+    with urllib.request.urlopen(r, timeout=frist) as a:
         if ziel is None:
             return json.load(a)
         while stueck := a.read(1 << 20):
@@ -46,7 +51,12 @@ def fahrplanjahr(tag):
 
 
 def lade(ordner, heute):
-    saetze = anfrage(f"{BASIS}?tagIds=20&tagFilterModeInclusive=false")
+    wunsch = str(fahrplanjahr(heute))
+    try:
+        saetze = anfrage(f"{BASIS}?tagIds=20&tagFilterModeInclusive=false", frist=25)
+    except OSError as e:
+        print(f"  Datensatzliste antwortet nicht ({e}), nehme die bekannten Datensätze.")
+        saetze = [dict(id=i, nameEn=n, latestVersions=[dict(year=wunsch)]) for i, n in BEKANNT.items()]
     # "Flex" enthält jeweils alles aus dem einfachen Datensatz; 70 ist veraltet, 72 ein Sammelarchiv
     flex = {s["nameEn"].replace(" Flex", "") for s in saetze if "Flex" in s["nameEn"]}
     dateien = []
@@ -54,17 +64,26 @@ def lade(ordner, heute):
         if str(s["id"]) in ("70", "72") or s["nameEn"] in flex:
             continue
         jahre = {str(v["year"]) for v in s.get("latestVersions", [])}
-        wunsch = str(fahrplanjahr(heute))
         jahr = wunsch if wunsch in jahre else max(jahre, default=None)
         if not jahr:
             continue
         pfad = os.path.join(ordner, f"{s['id']}.zip")
-        try:
-            with open(pfad, "wb") as f:
-                anfrage(f"{BASIS}/{s['id']}/{jahr}/file", kopf={"Authorization": f"Bearer {schluessel()}"}, ziel=f)
-        except urllib.error.HTTPError as e:
-            print(f"  {s['nameEn']}: nicht geladen ({e.code}). Ist die Lizenz im Portal bestätigt?")
-            continue
+        for versuch in (1, 2):
+            try:
+                with open(pfad, "wb") as f:
+                    anfrage(f"{BASIS}/{s['id']}/{jahr}/file", kopf={"Authorization": f"Bearer {schluessel()}"}, ziel=f)
+                if not zipfile.is_zipfile(pfad): raise OSError("keine Zip-Datei: " + open(pfad, "rb").read(120).decode("utf-8", "replace"))
+                break
+            except urllib.error.HTTPError as e:
+                grund = f"Status {e.code} {e.read(160).decode('utf-8', 'replace')}"
+                if e.code in (401, 403): print(f"  {s['nameEn']}: abgelehnt, {grund}. Ist die Lizenz im Portal bestätigt?"); versuch = 2
+                else: print(f"  {s['nameEn']}: {grund}")
+            except OSError as e:
+                print(f"  {s['nameEn']}: Versuch {versuch} gescheitert ({e})")
+            if versuch == 2: break
+            time.sleep(10)
+        else: continue
+        if not zipfile.is_zipfile(pfad): continue
         print(f"  {s['nameEn']} {jahr}: {os.path.getsize(pfad) / 1e6:.1f} MB")
         dateien.append((s["nameEn"], pfad))
     return dateien
@@ -308,6 +327,12 @@ def main():
             lies(pfad, tage, muster, gesehen, bericht)
             bericht[-1]["name"] = name
             print(f"  {name}: {bericht[-1]['fahrten']}")
+    # Lieber den Stand von gestern behalten als große Lücken veröffentlichen
+    try:
+        alt = anfrage("https://raw.githubusercontent.com/spcapp1977-dev/unterwegs/fahrplan/index.json", frist=20) if not zips else None
+    except OSError: alt = None
+    if alt and len(alt["datensaetze"]) > len(dateien) and alt["abschnitte"][-1] > jetzt + 6 * 3600:
+        sys.exit(f"Nur {len(dateien)} von {len(alt['datensaetze'])} Datensätzen geladen, der bisherige Stand bleibt.")
     if not muster: sys.exit("Keine Fahrten gefunden, die alten Dateien bleiben bestehen.")
     os.makedirs(ziel, exist_ok=True)
     schreibe(ziel, muster, jetzt, bericht)
