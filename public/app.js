@@ -1,10 +1,10 @@
 const ARTEN = {
   wb: ['Westbahn', '#1268b3'], rj: ['Railjet', '#971b2f'], fern: ['Fernzüge', '#b8501a'], nacht: ['Nachtzüge', '#3a2f86'],
   regio: ['Regionalzüge', '#46586a'], s: ['S-Bahn', '#087e8b'], u: ['U-Bahn', '#6b3fa0'], bim: ['Bim', '#c4262e'],
-  bus: ['Bus', '#8a6100'], sev: ['Ersatzverkehr', '#6b5b4d'], schiff: ['Schiff', '#23708f'],
+  bus: ['Bus', '#8a6100'], sev: ['Ersatzverkehr', '#6b5b4d'], schiff: ['Schiff', '#23708f'], seil: ['Seilbahn', '#5d6b1f'],
 };
 const U_BAHN = { U1: '#d3202c', U2: '#93579f', U3: '#c96a14', U4: '#1a8a42', U6: '#8a5a2c' };
-const REIHUNG = ['bus', 'sev', 'bim', 'schiff', 'u', 's', 'regio', 'fern', 'nacht', 'rj', 'wb'];
+const REIHUNG = ['seil', 'bus', 'sev', 'bim', 'schiff', 'u', 's', 'regio', 'fern', 'nacht', 'rj', 'wb'];
 const RASTER = { west: 9.5, sued: 46.3, breite: 1.1, hoehe: 0.7, spalten: 7, zeilen: 4 };
 const NAH = 10; // ab dieser Zoomstufe kommen Stadtverkehr und Busse dazu
 const $ = (id) => document.getElementById(id);
@@ -23,7 +23,7 @@ const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxB
 if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
 L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
   bounds: [[46.35, 9.4], [49.04, 17.2]], maxZoom: 18,
-  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), ohne Gewähr',
+  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, ohne Gewähr',
 }).addTo(karte);
 karte.attributionControl.setPrefix(false);
 const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
@@ -109,11 +109,14 @@ function vorbereitet(f, d, vorher) {
 
 function ort(f, jetzt) {
   if (f.zeit) {
-    let i = 1;
+    // Die Zeit läuft nur vorwärts, also beim letzten Abschnitt weitersuchen
+    let i = f.i || 1;
     while (i < f.zeit.length - 1 && f.zeit[i] < jetzt) i++;
+    f.i = i;
     const [a, b] = [f.w[i - 1], f.w[i]];
     const s = Math.max(0, Math.min(1, (jetzt - f.zeit[i - 1]) / (f.zeit[i] - f.zeit[i - 1] || 1)));
-    return { lat: a[0] + (b[0] - a[0]) * s, lon: a[1] + (b[1] - a[1]) * s, kurs: Math.atan2((b[1] - a[1]) * 0.67, b[0] - a[0]) };
+    if (a[0] !== b[0] || a[1] !== b[1]) f.kurs = Math.atan2((b[1] - a[1]) * 0.67, b[0] - a[0]);
+    return { lat: a[0] + (b[0] - a[0]) * s, lon: a[1] + (b[1] - a[1]) * s, kurs: f.kurs };
   }
   const gesamt = f.laengen?.at(-1);
   if (!gesamt) return { lat: f.p[0], lon: f.p[1], kurs: f.kurs };
@@ -144,10 +147,11 @@ function aktualisiere() {
   if (document.hidden || gesperrt) return;
   const reif = (k, ms) => Date.now() - Math.max(quellen.get(k)?.geholt || 0, versucht.get(k) || 0) > ms;
   aktualisiereWien();
+  aktualisierePlan();
   // Ist die ÖBB gar nicht eingerichtet, genügt ab und zu ein neuer Versuch.
   const takt = stoerung.oebb === 'oebb-nicht-eingerichtet' ? 300_000 : 27_000;
   if (will('wb') && reif('wb', 9_500)) lade('wb', 'westbahn', {}, 'wb');
-  if (['rj', 'fern', 'nacht', 'regio', 's', 'sev', 'schiff'].some(will) && reif('zug', takt)) lade('zug', 'fahrzeuge', { g: 'zug' }, 'oebb');
+  if (ZUEGE.some(will) && reif('zug', takt)) lade('zug', 'fahrzeuge', { g: 'zug' }, 'oebb');
   if (karte.getZoom() < NAH) return;
   for (const [x, y] of felder()) {
     for (const [g, noetig] of [['stadt', will('u') || will('bim')], ['bus', will('bus')]]) {
@@ -160,7 +164,8 @@ function aktualisiere() {
 // ---------- Ersatzquelle Wien ----------
 // Springt ein, solange die ÖBB-Auskunft fehlt oder ausfällt, und tritt zurück, sobald sie wieder liefert.
 let wien, wienPause = 0, wienOffen = 0;
-const haltbar = (schluessel) => (schluessel.startsWith('wien/') ? 900_000 : 180_000);
+const haltbar = (schluessel) => (schluessel.startsWith('plan/') ? Infinity : schluessel.startsWith('wien/') ? 900_000 : 180_000);
+const ZUEGE = ['wb', 'rj', 'fern', 'nacht', 'regio', 's', 'sev', 'schiff', 'seil'];
 const oebbFehlt = () => Boolean(stoerung.oebb) && Date.now() - (zuletztGut.oebb || 0) > 60_000;
 
 function wienNoetig() {
@@ -205,6 +210,93 @@ async function aktualisiereWien() {
   meldung();
 }
 
+// ---------- Fahrplan ohne Echtzeit ----------
+// Füllt alles, wofür es gerade keine Live-Quelle gibt. Jede Datei gilt für zwei Stunden.
+const ABSCHNITT = 7200;
+const plaene = new Map();
+let planPause = 0, planGerechnet = 0;
+
+function planNoetig() {
+  const jetzt = Date.now() / 1000;
+  const ab = Math.floor(jetzt / ABSCHNITT) * ABSCHNITT;
+  const liste = ZUEGE.some(will) ? [[ab, 'zug']] : [];
+  if (karte.getZoom() >= NAH) {
+    const mitte = karte.getCenter();
+    const weit = ([x, y]) => Math.hypot(RASTER.west + (x + 0.5) * RASTER.breite - mitte.lng, RASTER.sued + (y + 0.5) * RASTER.hoehe - mitte.lat);
+    for (const [x, y] of felder().sort((a, b) => weit(a) - weit(b))) {
+      if (will('u') || will('bim')) liste.push([ab, 'stadt', x, y]);
+      if (will('bus')) liste.push([ab, 'bus', x, y]);
+    }
+  }
+  return liste;
+}
+
+async function aktualisierePlan() {
+  if (!oebbFehlt()) {
+    if (!stoerung.oebb && zuletztGut.oebb && plaene.size) {
+      plaene.clear();
+      for (const k of quellen.keys()) if (k.startsWith('plan/')) quellen.delete(k);
+    }
+    return;
+  }
+  const noetig = planNoetig();
+  if (Date.now() - planGerechnet > 15_000) rechnePlan();
+  if (Date.now() < planPause || laufend.has('plan')) return;
+  const fehlt = noetig.filter((n) => !plaene.has(n.join('/')));
+  if (!fehlt.length) return;
+  laufend.add('plan');
+  try {
+    // Nacheinander, das Nächstgelegene zuerst
+    for (const [s, g, x = 0, y = 0] of fehlt) {
+      const d = await hole('fahrplan', { s, g, x, y });
+      plaene.set([s, g, ...(g === 'zug' ? [] : [x, y])].join('/'), d);
+      rechnePlan();
+      auswerten();
+    }
+    delete stoerung.plan;
+  } catch (e) {
+    if (e.message !== 'zugangscode') stoerung.plan = e.message;
+    planPause = Date.now() + (e.message.startsWith('fahrplan-') ? 600_000 : 30_000);
+  } finally {
+    laufend.delete('plan');
+  }
+}
+
+/** Macht aus den Fahrplandateien die Fahrzeuge, die gerade unterwegs sind. */
+function rechnePlan() {
+  planGerechnet = Date.now();
+  const jetzt = Date.now() / 1000;
+  for (const [schluessel, d] of plaene) {
+    if (d.ab + ABSCHNITT < jetzt) { // Abschnitt vorbei, der nächste wird geladen
+      if (d.ab + ABSCHNITT + 60 < jetzt) { plaene.delete(schluessel); quellen.delete(`plan/${schluessel}`); }
+      if (!plaene.has(schluessel)) continue;
+    }
+    const vorher = quellen.get(`plan/${schluessel}`)?.v;
+    const v = new Map();
+    for (const m of d.v) {
+      const [k, n, b, z, w, starts] = m;
+      const dauer = w.at(-1);
+      for (const s of starts) {
+        const start = d.ab + s;
+        if (start > jetzt + 20 || start + dauer < jetzt) continue;
+        const o = d.orte[w[0]];
+        const id = `fp/${k}/${n}/${start}/${dauer}/${o[0]},${o[1]}`;
+        const alt = vorher?.get(id);
+        if (alt) { v.set(id, alt); continue; }
+        // Halte und Linienzug teilen sich alle Fahrten desselben Musters
+        m.halte ??= Array.from({ length: w.length / 2 }, (_, i) => d.orte[w[2 * i]]);
+        m.w ??= m.halte.map((h) => [h[0], h[1]]);
+        const f = { id, k, n, b: d.b[b], z, v: null, plan: 1, halte: m.halte, w: m.w, zeit: m.halte.map((_, i) => (start + w[2 * i + 1]) * 1000), p: m.w[0] };
+        v.set(id, vorbereitet(f, {}));
+      }
+    }
+    quellen.set(`plan/${schluessel}`, { t: Date.now(), v });
+  }
+}
+
+const WIEN = [48.1, 16.17, 48.34, 16.6];
+const inWien = (p) => p[0] > WIEN[0] && p[0] < WIEN[2] && p[1] > WIEN[1] && p[1] < WIEN[3];
+
 // ---------- Filter ----------
 const gewaehlt = new Set((merke.lies('arten') || '').split(',').filter((k) => k in ARTEN));
 let sichtbar = [];
@@ -243,6 +335,7 @@ $('suche').onsubmit = (e) => {
 
 function auswerten() {
   const einmal = new Map();
+  for (const f of [...quellen].filter(([s]) => s.startsWith('plan/')).flatMap(([, q]) => [...q.v.values()])) f.p = Object.values(ort(f, Date.now())).slice(0, 2);
   const ersatz = [...quellen.keys()].some((s) => s.startsWith('wien/'));
   for (const [s, q] of quellen) {
     if (Date.now() - q.t > haltbar(s)) continue; // veraltet: lieber nicht anzeigen
@@ -257,8 +350,12 @@ function auswerten() {
   for (const f of einmal.values()) if (f.gps) gps.set(f.n, f);
   for (const [id, f] of einmal) {
     const echt = f.k === 'wb' && !f.gps && gps.get(f.n);
-    if (echt) { echt.fahrt = id; einmal.delete(id); }
+    if (echt) { if (f.plan) echt.nachPlan = f; else echt.fahrt = id; einmal.delete(id); }
   }
+  // Für Linien, die von den Wiener Linien kommen, gilt nicht zusätzlich der Fahrplan.
+  const live = new Set();
+  for (const f of einmal.values()) if (f.zeit && !f.plan) live.add(`${f.k}|${f.n}`);
+  if (live.size) for (const [id, f] of einmal) if (f.plan && live.has(`${f.k}|${f.n}`) && inWien(f.p)) einmal.delete(id);
   alle = [...einmal.values()];
   const worte = $('text').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const betreiber = $('betreiber').value;
@@ -287,9 +384,11 @@ function meldung() {
   const ohneOebb = stoerung.oebb === 'oebb-nicht-eingerichtet';
   if (sichtbar.length) teile.push(`${sichtbar.length} unterwegs`);
   else if (quellen.size && !lange) teile.push('Nichts gefunden');
-  if (lange) teile.push(ohneOebb ? 'Für U-Bahn, Bim und Bus auf Wien zoomen' : 'Busse, Bim und U-Bahn beim Hineinzoomen');
+  if (lange) teile.push(ohneOebb && !plaene.size ? 'Für U-Bahn, Bim und Bus auf Wien zoomen' : 'Busse, Bim und U-Bahn beim Hineinzoomen');
   if (!lange && oebbFehlt() && wienOffen) teile.push(`Wien lädt, noch ${wienOffen} ${wienOffen === 1 ? 'Teil' : 'Teile'}`);
-  if (ohneOebb) teile.push('Züge folgen nach Zusage der ÖBB');
+  const planDa = plaene.size > 0;
+  if (oebbFehlt() && planDa) teile.push('hohle Punkte: nur Fahrplan');
+  else if (ohneOebb) teile.push(laufend.has('plan') ? 'Fahrplan lädt …' : 'Züge folgen nach Zusage der ÖBB');
   else if (stoerung.oebb) teile.push('ÖBB-Auskunft gerade nicht erreichbar');
   if (stoerung.wien && stoerung.wien !== 'wien-aus') teile.push('Wiener Linien gerade nicht erreichbar');
   if (stoerung.wb && stoerung.wb !== 'westbahn-aus') teile.push('Westbahn gerade nicht erreichbar');
@@ -352,7 +451,7 @@ function zeichne() {
     treffer.push([p.x, p.y, f, r]);
   }
   // Schilder zuletzt, wichtige zuerst, überlappende weglassen
-  const ab = { wb: 7, rj: 8, fern: 8, nacht: 8, regio: 10, s: 10, sev: 10, schiff: 10, u: 12, bim: 13, bus: 13 };
+  const ab = { wb: 7, rj: 8, fern: 8, nacht: 8, regio: 10, s: 10, sev: 10, schiff: 10, seil: 12, u: 12, bim: 13, bus: 13 };
   for (let i = treffer.length - 1; i >= 0; i--) {
     const [x, y, f, r] = treffer[i];
     if (offen?.id !== f.id && zoom < ab[f.k] && sichtbar.length > 40) continue;
@@ -426,6 +525,7 @@ async function waehle(f) {
     if (y > innerHeight * 0.44) karte.panBy([0, y - innerHeight * 0.32]);
   }
   if (f.zeit) { zeigeWienerHalte(f, halte); return; }
+  if (f.nachPlan && !f.fahrt) { zeigeWienerHalte(f.nachPlan, halte); return; }
   const fahrt = f.gps ? f.fahrt : f.id;
   if (!fahrt) return;
   halte.append(el('p', 'leise', 'Halte werden geladen …'));
@@ -451,7 +551,7 @@ async function waehle(f) {
 }
 
 const uhrzeit = (t) => new Date(t).toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit' });
-const kommende = (f) => f.halte.map((h, i) => ({ n: h[2], t: f.zeit[i] })).filter((h) => h.t > Date.now());
+const kommende = (f) => f.halte.map((h, i) => ({ n: h[2], t: f.zeit[i] })).filter((h) => h.n && h.t > Date.now());
 
 function zeigeWienerHalte(f, ziel) {
   const o = ort(f, Date.now());
@@ -473,9 +573,9 @@ function kopfzeile() {
   p.append(lage(f.v));
   if (f.kmh != null) p.append(`, ${f.kmh} km/h`);
   const naechster = f.zeit && kommende(f)[0];
-  if (naechster) p.append(`, nächster Halt ${naechster.n} (ca. ${uhrzeit(naechster.t)})`);
+  if (naechster) p.append(`, nächster Halt ${naechster.n} (${f.plan ? 'planmäßig' : 'ca.'} ${uhrzeit(naechster.t)})`);
   if (f.h) p.append(`, nächster Halt ${f.h}${f.hz ? ` (geplant ${f.hz})` : ''}`);
-  const art = f.zeit ? 'Position aus Abfahrtszeiten geschätzt' : f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
+  const art = f.plan ? 'Position nur aus dem Fahrplan berechnet' : f.zeit ? 'Position aus Abfahrtszeiten geschätzt' : f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
   const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, art].filter(Boolean).join(' · '));
   // Fokus auf dem Schließen-Knopf behalten, wenn sich der Kopf erneuert
   const fokus = document.activeElement?.classList.contains('zu');
@@ -505,6 +605,7 @@ $('tor').addEventListener('close', () => {
   gesperrt = false;
   versucht.clear();
   wienPause = 0;
+  planPause = 0;
   aktualisiere();
 });
 

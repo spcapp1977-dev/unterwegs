@@ -134,7 +134,7 @@ export function starte(port) {
 
 if (process.argv[2] === 'karte') {
   await starte(4011);
-  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom', WIENERLINIEN_URL: 'http://localhost:4011/wl' });
+  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom', WIENERLINIEN_URL: 'http://localhost:4011/wl', FAHRPLAN_URL: process.env.FAHRPLAN_URL || 'http://localhost:4020' });
   if (process.argv[3] === 'ohne-oebb') delete process.env.HAFAS_AID;
   await import('../lokal.js');
 }

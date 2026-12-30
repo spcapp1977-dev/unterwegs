@@ -9,6 +9,7 @@ Live-Karte der öffentlichen Verkehrsmittel in Österreich: Züge, S-Bahn, U-Bah
 | Westbahn-ZugFinder | Westbahn | GPS |
 | ÖBB-Auskunft (Scotty) | ÖBB, Postbus, Wiener Linien und die meisten anderen Betreiber | berechnet aus Fahrplan und Echtzeitdaten |
 | Wiener Linien, Open Data (Stadt Wien – data.wien.gv.at, CC BY 4.0) | U-Bahn, Bim und Bus in Wien, nur als Ersatz | geschätzt aus Abfahrtszeiten |
+| Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at | Fahrplan fast aller Öffis in Österreich, wo Live-Daten fehlen | berechnet nur aus dem Fahrplan |
 | basemap.at | Kartenhintergrund (CC BY 4.0) | |
 | Natural Earth | Umriss Österreichs (gemeinfrei) | |
 
@@ -46,6 +47,16 @@ Fehlt die ÖBB-Auskunft oder fällt sie aus, berechnet `lib/wienerlinien.js` die
 Die Wiener Linien erlauben höchstens eine Abfrage alle 15 Sekunden und wünschen sich wenige Haltepunkte. Deshalb wird nur jeder dritte Halt abgefragt, verteilt auf Pakete zu rund 210 Halten, im Dauerbetrieb eines alle 40 Sekunden. Dazwischen rechnet die Karte mit den Prognosen weiter. Bis ganz Wien geladen ist, vergehen daher einige Minuten.
 
 `/api/status` zeigt ohne Zugangscode, welche Quellen eingerichtet und erreichbar sind.
+
+## Fahrplan für ganz Österreich
+
+Wo es keine Live-Quelle gibt, zeigt die Karte hohle Punkte nach Fahrplan. Rangfolge: ÖBB live, dann Wiener Linien, dann Fahrplan. Sobald die ÖBB-Auskunft liefert, verschwindet der Fahrplan.
+
+Die Daten bereitet GitHub jede Nacht auf (`.github/workflows/fahrplan.yml`, `fahrplan/baue.py`) und legt sie im Zweig `fahrplan` ab. Einrichtung:
+
+1. Auf data.mobilitaetsverbuende.at ein kostenloses Konto anlegen und dort die Lizenz bestätigen.
+2. Im GitHub-Repo unter „Settings“, „Secrets and variables“, „Actions“ zwei Secrets anlegen: `MVO_BENUTZER` und `MVO_PASSWORT`.
+3. Unter „Actions“ den Ablauf „Fahrplan aufbereiten“ wählen und „Run workflow“ drücken.
 
 ## Schonender Umgang mit den Quellen
 

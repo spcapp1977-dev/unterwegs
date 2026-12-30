@@ -1,0 +1,34 @@
+name: Fahrplan aufbereiten
+on:
+  schedule:
+    - cron: "17 1 * * *"   # täglich, 2:17 Uhr Winterzeit
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency: fahrplan
+jobs:
+  bauen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - name: Herunterladen und aufbereiten
+        env:
+          MVO_BENUTZER: ${{ secrets.MVO_BENUTZER }}
+          MVO_PASSWORT: ${{ secrets.MVO_PASSWORT }}
+        run: |
+          if [ -z "$MVO_BENUTZER" ] || [ -z "$MVO_PASSWORT" ]; then
+            echo "::error::MVO_BENUTZER und MVO_PASSWORT fehlen noch (Settings > Secrets and variables > Actions)."
+            exit 1
+          fi
+          python3 fahrplan/baue.py "$RUNNER_TEMP/fahrplan"
+      - name: Im Zweig fahrplan ablegen
+        run: |
+          cd "$RUNNER_TEMP/fahrplan"
+          git init -q -b fahrplan
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -qm "Fahrplan $(date -u +%F)"
+          # Nur der neueste Stand zählt, deshalb ohne Verlauf
+          git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" fahrplan
