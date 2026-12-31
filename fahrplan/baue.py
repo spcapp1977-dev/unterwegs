@@ -121,6 +121,12 @@ def tagesbeginn(tag):
     return int(dt.datetime(tag.year, tag.month, tag.day, 12, tzinfo=WIEN).timestamp()) - 43200
 
 
+EIGENE_NAMEN = {
+    "OEBB Personenverkehr AG Kundenservice": "ÖBB", "Schweizerische Bundesbahnen": "SBB", "Ceske Drahy": "České dráhy",
+    "Slovenske zeleznice": "Slovenske železnice", "Raaberbahn AG GYSEV Zrt.": "Raaberbahn", "Holding Graz - Kommunale Dienstleistungen": "Graz Linien",
+}
+
+
 def kurz(n):
     n = n or ""
     n = re.sub(r"ÖBB[- ]Personenverkehr\s*(AG|Aktiengesellschaft)?", "ÖBB", n)
@@ -129,7 +135,8 @@ def kurz(n):
     n = re.sub(r"\s*&?\s*\bCo\.?\s*KG\.?", "", n, flags=re.I)
     n = re.sub(r"\s+(AG|KG|Aktiengesellschaft)$", "", n)
     n = re.sub(r"^westbahn\b.*", "Westbahn", n, flags=re.I)
-    return re.sub(r"\s+", " ", n).strip()
+    n = re.sub(r"\s+", " ", n).strip()
+    return EIGENE_NAMEN.get(n, n)
 
 
 def art(typ, name, betreiber):

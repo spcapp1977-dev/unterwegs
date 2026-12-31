@@ -333,6 +333,29 @@ $('suche').onsubmit = (e) => {
   if (einer) waehle(einer);
 };
 
+const BAHN = new Set(['wb', 'rj', 'fern', 'nacht', 'regio', 's']);
+/** Kurswagen stehen im Fahrplan als eigene Züge. Gleiches Ziel, gleicher nächster Halt, gleiche Minute: ein Zug. */
+function kuppeln(liste) {
+  const zuege = new Map();
+  for (const f of liste) {
+    f.zug = null;
+    const h = f.plan && BAHN.has(f.k) && kommende(f)[0];
+    if (!h) continue;
+    const k = `${f.z}|${h.n}|${Math.round(h.t / 60_000)}`;
+    if (!zuege.has(k)) zuege.set(k, []);
+    zuege.get(k).push(f);
+    f.zug = zuege.get(k);
+  }
+  // Fünfstellige Nummern sind Kurswagen, sie stehen hinten
+  const rang = (f) => (+(f.n.match(/\d+/)?.[0] ?? 0) >= 10_000 ? 100 : 0) - REIHUNG.indexOf(f.k);
+  for (const g of zuege.values()) g.sort((a, b) => rang(a) - rang(b));
+}
+/** Je gekuppeltem Zug nur ein Punkt, der ausgewählte geht vor. */
+function einPunkt(liste) {
+  const da = new Set(liste);
+  return liste.filter((f) => !f.zug || f === (f.zug.find((g) => g.id === offen?.id && da.has(g)) || f.zug.find((g) => da.has(g))));
+}
+
 function auswerten() {
   const einmal = new Map();
   for (const f of [...quellen].filter(([s]) => s.startsWith('plan/')).flatMap(([, q]) => [...q.v.values()])) f.p = Object.values(ort(f, Date.now())).slice(0, 2);
@@ -357,11 +380,12 @@ function auswerten() {
   for (const f of einmal.values()) if (f.zeit && !f.plan) live.add(`${f.k}|${f.n}`);
   if (live.size) for (const [id, f] of einmal) if (f.plan && live.has(`${f.k}|${f.n}`) && inWien(f.p)) einmal.delete(id);
   alle = [...einmal.values()];
+  kuppeln(alle);
   const worte = $('text').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const betreiber = $('betreiber').value;
   const spaet = $('spaet').checked;
   const passt = alle.filter((f) => (!betreiber || f.b === betreiber) && (!spaet || f.v >= 5) && worte.every((w) => f.suche.includes(w)));
-  sichtbar = passt.filter((f) => will(f.k)).sort((a, b) => REIHUNG.indexOf(a.k) - REIHUNG.indexOf(b.k));
+  sichtbar = einPunkt(passt.filter((f) => will(f.k))).sort((a, b) => REIHUNG.indexOf(a.k) - REIHUNG.indexOf(b.k));
   for (const id of gezeigt.keys()) if (!einmal.has(id)) gezeigt.delete(id);
 
   const zahl = {};
@@ -576,7 +600,8 @@ function kopfzeile() {
   if (naechster) p.append(`, nächster Halt ${naechster.n} (${f.plan ? 'planmäßig' : 'ca.'} ${uhrzeit(naechster.t)})`);
   if (f.h) p.append(`, nächster Halt ${f.h}${f.hz ? ` (geplant ${f.hz})` : ''}`);
   const art = f.plan ? 'Position nur aus dem Fahrplan berechnet' : f.zeit ? 'Position aus Abfahrtszeiten geschätzt' : f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
-  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, art].filter(Boolean).join(' · '));
+  const mit = [...new Set((f.zug || []).map((g) => g.n))].filter((n) => n !== f.n);
+  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, mit.length && `gekuppelt mit ${mit.join(', ')}`, art].filter(Boolean).join(' · '));
   // Fokus auf dem Schließen-Knopf behalten, wenn sich der Kopf erneuert
   const fokus = document.activeElement?.classList.contains('zu');
   kopf.replaceChildren(oben, p, klein);
