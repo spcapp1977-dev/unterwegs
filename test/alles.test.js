@@ -122,3 +122,8 @@ test('Wien: Pakete, Taktsperre und Abschalten', async () => {
   assert.equal((await ruf('wien')).status, 503);
   delete process.env.WIENERLINIEN_AUS;
 });
+
+test('Zu jeder Fahrzeugart gibt es eine Zeichnung', async () => {
+  const { BILDER } = await import('../public/bilder.js');
+  for (const k of ['wb', 'rj', 'ice', 'fern', 'nacht', 'regio', 's', 'u', 'bim', 'bus', 'sev', 'schiff', 'seil']) assert.ok(BILDER[k]?.[1].includes('<path'), k);
+});

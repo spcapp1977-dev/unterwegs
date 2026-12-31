@@ -58,6 +58,10 @@ button { cursor: pointer; }
 #blatt p { margin: 8px 0 0; }
 #blatt .leise { color: var(--leise); font-size: 14px; }
 .gut { color: var(--gut); font-weight: 500; } .spaet { color: var(--spaet); font-weight: 500; }
+#blatt figure { margin: 12px 0 0; padding: 12px 10px 8px; border-radius: 8px; background: #e9eef1; color: #465560; }
+#blatt figure svg { display: block; width: 100%; height: auto; }
+#blatt figcaption { margin-top: 6px; font-size: 14px; }
+@media (prefers-color-scheme: dark) { #blatt figure { background: #cdd7de; color: #2f3c46; } }
 #blatt ol { list-style: none; margin: 14px 0 0; padding: 0; }
 #blatt ol li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 7px 0 7px 22px; }
 #blatt ol li::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 4px; background: var(--farbe); }

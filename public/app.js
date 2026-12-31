@@ -1,3 +1,5 @@
+import { bild } from './bilder.js';
+
 const ARTEN = {
   wb: ['Westbahn', '#1268b3'], rj: ['Railjet', '#971b2f'], fern: ['Fernzüge', '#b8501a'], nacht: ['Nachtzüge', '#3a2f86'],
   regio: ['Regionalzüge', '#46586a'], s: ['S-Bahn', '#087e8b'], u: ['U-Bahn', '#6b3fa0'], bim: ['Bim', '#c4262e'],
@@ -539,7 +541,7 @@ async function waehle(f) {
   const b = $('blatt');
   b.style.setProperty('--farbe', farbe(f));
   const kopf = el('div', 'kopfzeile'), halte = el('div');
-  b.replaceChildren(kopf, halte);
+  b.replaceChildren(...[kopf, bild(f), halte].filter(Boolean));
   b.hidden = false;
   b.scrollTop = 0;
   kopfzeile();
