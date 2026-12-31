@@ -60,11 +60,12 @@ def lade(ordner, heute):
     except OSError as e:
         print(f"  Datensatzliste antwortet nicht ({e}), nehme die bekannten Datensätze.")
         saetze = [dict(id=i, nameEn=n, latestVersions=[dict(year=wunsch)]) for i, n in BEKANNT.items()]
-    # "Flex" enthält jeweils alles aus dem einfachen Datensatz; 70 ist veraltet, 72 ein Sammelarchiv
+    # "Flex" enthält jeweils alles aus dem einfachen Datensatz; 57 heißt bei Flex anders,
+    # 70 ist veraltet, 72 ein Sammelarchiv
     flex = {s["nameEn"].replace(" Flex", "") for s in saetze if "Flex" in s["nameEn"]}
     dateien = []
     for s in saetze:
-        if str(s["id"]) in ("70", "72") or s["nameEn"] in flex:
+        if str(s["id"]) in ("57", "70", "72") or s["nameEn"] in flex:
             continue
         jahre = {str(v["year"]) for v in s.get("latestVersions", [])}
         jahr = wunsch if wunsch in jahre else max(jahre, default=None)
@@ -79,8 +80,11 @@ def lade(ordner, heute):
                 if not zipfile.is_zipfile(pfad): raise OSError("keine Zip-Datei: " + open(pfad, "rb").read(120).decode("utf-8", "replace"))
                 break
             except urllib.error.HTTPError as e:
-                grund = f"Status {e.code} {e.read(160).decode('utf-8', 'replace')}"
-                if e.code in (401, 403): grund = "abgelehnt, " + grund; print(f"  {s['nameEn']}: {grund}. Ist die Lizenz im Portal bestätigt?"); break
+                grund = f"Status {e.code}"  # ohne Antworttext, der enthält die Kontonummer
+                if e.code == 451:
+                    sys.exit("Die Lizenz ist noch nicht bestätigt: im Portal anmelden, einen GTFS-Datensatz öffnen "
+                             "und der „Datenlizenz Mobilitätsverbünde Österreich“ zustimmen.")
+                if e.code in (401, 403): grund = "abgelehnt, " + grund; print(f"  {s['nameEn']}: {grund}"); break
                 else: print(f"  {s['nameEn']}: {grund}")
             except OSError as e:
                 print(f"  {s['nameEn']}: Versuch {versuch} gescheitert ({e})")
