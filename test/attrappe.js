@@ -39,9 +39,10 @@ export function lagebild(req) {
   return { common: { locL, prodL, polyL, opL: BETREIBER.map((name) => ({ name })) }, jnyL };
 }
 
-export function einzelfahrt() {
-  return { common: { locL: ORTE.map(([name]) => ({ name })), polyL: [{ crdEncYX: kodiere(ORTE.slice(0, 6).map((o) => [o[1], o[2]])) }] },
-    journey: { polyG: { polyXL: [0] }, stopL: ORTE.slice(0, 6).map((_, i) => ({ locX: i, ...(i ? { aTimeS: hms(720 + i * 40), aTimeR: hms(724 + i * 40) } : {}), ...(i < 5 ? { dTimeS: hms(722 + i * 40), dTimeR: hms(726 + i * 40), dPltfS: { txt: String(i + 1) } } : {}), aCncl: i === 4 || undefined })) } };
+const minuteJetzt = () => { const [h, m] = new Date().toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hourCycle: 'h23' }).split(':'); return +h * 60 + +m; };
+export function einzelfahrt(beginn = 720) {
+  return { common: { locL: ORTE.map(([name, lat, lon]) => ({ name, crd: { x: lon * 1e6, y: lat * 1e6 } })), polyL: [{ crdEncYX: kodiere(ORTE.slice(0, 6).map((o) => [o[1], o[2]])) }] },
+    journey: { polyG: { polyXL: [0] }, stopL: ORTE.slice(0, 6).map((_, i) => ({ locX: i, ...(i ? { aTimeS: hms(beginn + i * 40), aTimeR: hms(beginn + 4 + i * 40) } : {}), ...(i < 5 ? { dTimeS: hms(beginn + 2 + i * 40), dTimeR: hms(beginn + 6 + i * 40), dPltfS: { txt: String(i + 1) } } : {}), aCncl: i === 4 || undefined })) } };
 }
 
 // Kleines Wiener Netz mit bekannten Positionen: [LineID, Name, Art, Halte, Takt in Minuten, m/s]
@@ -115,7 +116,7 @@ export function starte(port) {
     if (req.url === '/hafas') {
       let t = ''; for await (const s of req) t += s;
       const { meth, req: r } = JSON.parse(t).svcReqL[0];
-      return res.end(JSON.stringify({ err: 'OK', svcResL: [{ err: 'OK', res: meth === 'JourneyDetails' ? einzelfahrt() : lagebild(r) }] }));
+      return res.end(JSON.stringify({ err: 'OK', svcResL: [{ err: 'OK', res: meth === 'JourneyDetails' ? einzelfahrt(minuteJetzt() - 60) : lagebild(r) }] }));
     }
     const jetzt = Date.now(), n = 12;
     if (req.url === '/fahrten') {

@@ -31,6 +31,8 @@ karte.attributionControl.setPrefix(false);
 const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
 const stift = flaeche.getContext('2d');
 const route = L.polyline([], { weight: 5, opacity: 0.75, interactive: false }).addTo(karte);
+const gefahren = L.polyline([], { weight: 4, opacity: 0.75, dashArray: '7 9', interactive: false }).addTo(karte);
+let stationen = []; // Halte, die das ausgewählte Fahrzeug noch anfährt
 
 // ---------- Daten ----------
 const quellen = new Map(); // Schlüssel -> { t, ms, v: Map, geholt }
@@ -400,7 +402,16 @@ function auswerten() {
     $('betreiber').replaceChildren(new Option('Alle Betreiber', ''), ...namen.map((n) => new Option(n, n)));
     $('betreiber').value = betreiber;
   }
-  if (offen) { const neu = einmal.get(offen.id); if (neu) { offen = neu; kopfzeile(); if (neu.zeit) zeigeWienerHalte(neu, $('blatt').lastElementChild); } }
+  if (offen) {
+    const neu = einmal.get(offen.id);
+    if (neu) {
+      offen = neu;
+      kopfzeile();
+      if (neu.zeit) zeigeWienerHalte(neu, $('blatt').lastElementChild);
+      else if (weg) zeigeWeg();
+      else if (neu.nachPlan && !neu.fahrt) zeigeWienerHalte(neu.nachPlan, $('blatt').lastElementChild);
+    }
+  }
   meldung();
 }
 
@@ -460,6 +471,7 @@ function zeichne() {
   stift.textBaseline = 'middle';
   treffer = [];
   const schilder = new Set();
+  const blass = (f) => (stationen.length && offen?.id !== f.id ? 0.35 : 1);
   for (const f of sichtbar) {
     const o = ort(f, jetzt);
     const p = karte.latLngToContainerPoint([o.lat, o.lon]);
@@ -473,11 +485,43 @@ function zeichne() {
     if (p.x < -40 || p.y < -40 || p.x > breite + 40 || p.y > hoehe + 40) continue;
     const gross = ['wb', 'rj', 'fern', 'nacht'].includes(f.k);
     const r = (zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
+    stift.globalAlpha = blass(f); // der gewählte Weg soll lesbar bleiben
     zeichen(stift, f, p.x, p.y, o.kurs, r);
     treffer.push([p.x, p.y, f, r]);
   }
+  stift.globalAlpha = 1;
+  const punkte = stationen.map((h) => ({ n: h.n.replace(/ (Bahnhof|Bahnhst)$/, ''), ...karte.latLngToContainerPoint(h.p) })).filter((h) => h.x > -20 && h.y > -20 && h.x < breite + 20 && h.y < hoehe + 20);
+  for (const h of punkte) {
+    stift.beginPath();
+    stift.arc(h.x, h.y, 4.5, 0, 7);
+    stift.fillStyle = dunkel.matches ? '#10171d' : '#fff';
+    stift.fill();
+    stift.lineWidth = 2.5;
+    stift.strokeStyle = farbe(offen);
+    stift.stroke();
+  }
+  const selbst = treffer.find((t) => t[2].id === offen?.id);
+  if (selbst) zeichen(stift, selbst[2], selbst[0], selbst[1], selbst[2].kurs, selbst[3]);
+
   // Schilder zuletzt, wichtige zuerst, überlappende weglassen
   const ab = { wb: 7, rj: 8, fern: 8, nacht: 8, regio: 10, s: 10, sev: 10, schiff: 10, seil: 12, u: 12, bim: 13, bus: 13 };
+  const platz = (x, y, w) => {
+    const zellen = [];
+    for (let a = Math.floor(x / 14); a <= (x + w) / 14; a++) for (let b = Math.floor(y / 14); b <= (y + 18) / 14; b++) zellen.push(a * 10_000 + b);
+    if (zellen.some((z) => schilder.has(z))) return false;
+    zellen.forEach((z) => schilder.add(z));
+    return true;
+  };
+  if (selbst) platz(selbst[0] + selbst[3] + 5, selbst[1] - 9, stift.measureText(offen.n).width + 9);
+  for (const h of [...punkte.slice(0, 1), ...punkte.slice(-1), ...punkte.slice(1, -1)]) { // nächster Halt und Ziel zuerst
+    const w = stift.measureText(h.n).width + 9;
+    const x = [h.x + 9, h.x - 9 - w].find((x) => platz(x, h.y - 9, w));
+    if (x == null) continue;
+    stift.fillStyle = dunkel.matches ? 'rgb(26 36 45 / .88)' : 'rgb(255 255 255 / .88)';
+    stift.beginPath(); stift.roundRect(x, h.y - 9, w, 18, 4); stift.fill();
+    stift.fillStyle = dunkel.matches ? '#edf2f5' : '#14202b';
+    stift.fillText(h.n, x + 4.5, h.y + 0.5);
+  }
   for (let i = treffer.length - 1; i >= 0; i--) {
     const [x, y, f, r] = treffer[i];
     if (offen?.id !== f.id && zoom < ab[f.k] && sichtbar.length > 40) continue;
@@ -487,11 +531,13 @@ function zeichne() {
     for (let a = Math.floor(sx / 14); a <= (sx + w) / 14; a++) for (let b = Math.floor(sy / 14); b <= (sy + 18) / 14; b++) zellen.push(a * 10_000 + b);
     if (offen?.id !== f.id && zellen.some((z) => schilder.has(z))) continue;
     zellen.forEach((z) => schilder.add(z));
+    stift.globalAlpha = blass(f);
     stift.fillStyle = farbe(f);
     stift.beginPath(); stift.roundRect(sx, sy, w, 18, 4); stift.fill();
     stift.fillStyle = '#fff';
     stift.fillText(f.n, sx + 4.5, y + 0.5);
   }
+  stift.globalAlpha = 1;
 }
 let zuletzt = 0;
 const ruhig = matchMedia('(prefers-reduced-motion: reduce)');
@@ -519,7 +565,8 @@ karte.on('click', (e) => {
 });
 addEventListener('keydown', (e) => { if (e.key === 'Escape') schliesse(); });
 
-function schliesse() { offen = null; $('blatt').hidden = true; route.setLatLngs([]); }
+function schliesse() { offen = null; $('blatt').hidden = true; keinWeg(); }
+function keinWeg() { weg = null; stationen = []; route.setLatLngs([]); gefahren.setLatLngs([]); }
 
 const el = (art, klasse, text) => { const n = document.createElement(art); if (klasse) n.className = klasse; if (text != null) n.textContent = text; return n; };
 function lage(v) {
@@ -535,9 +582,35 @@ function naechsterHalt(halte) {
   return i < 0 ? halte.length : i;
 }
 
+// ---------- Weg des ausgewählten Fahrzeugs ----------
+let weg = null; // Strecke und Halte aus der ÖBB-Auskunft
+function zeichneWeg(vorher, nachher, halte) {
+  const o = ort(offen, Date.now()), hier = [o.lat, o.lon], color = farbe(offen);
+  gefahren.setStyle({ color }).setLatLngs(vorher.length ? [...vorher, hier] : []);
+  route.setStyle({ color }).setLatLngs(nachher.length ? [hier, ...nachher] : []);
+  stationen = halte;
+}
+/** Trennt eine Strecke dort, wo das Fahrzeug ihr am nächsten ist. */
+function teile(linie, halte) {
+  if (linie.length < 2) { zeichneWeg([], [], halte); return; }
+  const o = ort(offen, Date.now());
+  let bei = 0, kleinster = Infinity;
+  for (let i = 1; i < linie.length; i++) {
+    const [ay, ax] = [linie[i - 1][0] - o.lat, (linie[i - 1][1] - o.lon) * 0.67];
+    const [dy, dx] = [linie[i][0] - linie[i - 1][0], (linie[i][1] - linie[i - 1][1]) * 0.67];
+    const s = Math.max(0, Math.min(1, -(ay * dy + ax * dx) / (dy * dy + dx * dx || 1)));
+    const weit = Math.hypot(ay + s * dy, ax + s * dx);
+    if (weit < kleinster) { kleinster = weit; bei = i; }
+  }
+  zeichneWeg(linie.slice(0, bei), linie.slice(bei), halte);
+}
+function zeigeWeg() {
+  teile(weg.strecke, weg.halte.slice(naechsterHalt(weg.halte)).filter((h) => h.p && !h.x));
+}
+
 async function waehle(f) {
   offen = f;
-  route.setLatLngs([]);
+  keinWeg();
   const b = $('blatt');
   b.style.setProperty('--farbe', farbe(f));
   const kopf = el('div', 'kopfzeile'), halte = el('div');
@@ -558,7 +631,8 @@ async function waehle(f) {
   try {
     const d = await hole('fahrt', { id: fahrt });
     if (offen?.id !== f.id) return;
-    route.setStyle({ color: farbe(f) }).setLatLngs(d.strecke);
+    weg = d;
+    zeigeWeg();
     const ol = el('ol');
     const weiter = naechsterHalt(d.halte);
     d.halte.forEach((h, i) => {
@@ -580,8 +654,10 @@ const uhrzeit = (t) => new Date(t).toLocaleTimeString('de-AT', { timeZone: 'Euro
 const kommende = (f) => f.halte.map((h, i) => ({ n: h[2], t: f.zeit[i] })).filter((h) => h.n && h.t > Date.now());
 
 function zeigeWienerHalte(f, ziel) {
-  const o = ort(f, Date.now());
-  route.setStyle({ color: farbe(f) }).setLatLngs([[o.lat, o.lon], ...f.w.filter((_, i) => f.zeit[i] > Date.now())]);
+  const jetzt = Date.now();
+  const halte = f.halte.filter((h, i) => h[2] && f.zeit[i] > jetzt).map((h) => ({ n: h[2], p: [h[0], h[1]] }));
+  if (offen?.gps) teile(f.w, halte); // echte Position, der Fahrplan kennt nur den Weg
+  else zeichneWeg(f.w.filter((_, i) => f.zeit[i] <= jetzt), f.w.filter((_, i) => f.zeit[i] > jetzt), halte);
   const ol = el('ol');
   for (const h of kommende(f)) { const li = el('li'); li.append(el('span', '', h.n), el('time', '', uhrzeit(h.t))); ol.append(li); }
   ziel.replaceChildren(ol);

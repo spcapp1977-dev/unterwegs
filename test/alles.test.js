@@ -65,6 +65,7 @@ test('Schnittstellen liefern Fahrzeuge und weisen Unsinn ab', async () => {
 test('Fahrtverlauf mit Ausfall', () => {
   const { halte, strecke } = hafas.uebersetzeFahrt(einzelfahrt());
   assert.equal(halte.length, 6); assert.equal(halte[0].v, 4); assert.equal(halte[4].x, true); assert.equal(strecke.length, 6);
+  assert.ok(Math.abs(halte[0].p[0] - strecke[0][0]) < 1e-3 && Math.abs(halte[0].p[1] - strecke[0][1]) < 1e-3);
 });
 test('Zugangscode und fehlender ÖBB-Zugang', async () => {
   process.env.ZUGANGSCODE = 'geheim';
