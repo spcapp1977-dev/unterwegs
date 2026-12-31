@@ -83,6 +83,8 @@ function entpacke(d) {
     for (let i = 0; i < f.w.length; i += 2) { f.halte.push(d.orte[f.w[i]]); f.zeit.push(d.t + f.w[i + 1] * 1000); }
     f.w = f.halte.map((h) => [h[0], h[1]]);
     f.p = f.w[0];
+    // Bisheriger Weg laut Linienverlauf
+    if (f.d) f.davor = d.wege[f.d[0]].slice(0, f.d[1]).map((i) => [d.orte[i][0], d.orte[i][1]]);
   }
 }
 
@@ -657,7 +659,7 @@ function zeigeWienerHalte(f, ziel) {
   const jetzt = Date.now();
   const halte = f.halte.filter((h, i) => h[2] && f.zeit[i] > jetzt).map((h) => ({ n: h[2], p: [h[0], h[1]] }));
   if (offen?.gps) teile(f.w, halte); // echte Position, der Fahrplan kennt nur den Weg
-  else zeichneWeg(f.w.filter((_, i) => f.zeit[i] <= jetzt), f.w.filter((_, i) => f.zeit[i] > jetzt), halte);
+  else zeichneWeg([...(f.davor || []), ...f.w.filter((_, i) => f.zeit[i] <= jetzt)], f.w.filter((_, i) => f.zeit[i] > jetzt), halte);
   const ol = el('ol');
   for (const h of kommende(f)) { const li = el('li'); li.append(el('span', '', h.n), el('time', '', uhrzeit(h.t))); ol.append(li); }
   ziel.replaceChildren(ol);

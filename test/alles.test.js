@@ -83,14 +83,15 @@ test('Wien: geschätzte Positionen treffen die wahren', async () => {
   const n = wienerNetz(), netz = baueNetz(n.linien, n.haltepunkte, n.fahrwegverlaeufe);
   assert.equal(netz.strecken.length, 10);
   assert.equal(netz.strecken.find((s) => s.name === '1').halte.length, 28); // reguläre Strecke, nicht die Kurzführung
-  let schlecht = 0, gesamt = 0, summe = 0;
+  let schlecht = 0, gesamt = 0, summe = 0, mitWeg = 0;
   for (let m = 0; m < 60; m += 7) {
     const jetzt = Date.UTC(2026, 11, 29, 12, m, 13);
     const wahr = wahrePositionen(n, jetzt), gefunden = [];
     for (const p of netz.pakete) {
       const e = rechne(p.strecken, wienerMonitor(n, p.punkte, jetzt).data.monitors, jetzt);
       for (const f of e.v) {
-        if (f.w[1] > 0) continue; // fährt erst los
+        if (f.w[1] > 0) { assert.equal(f.d, undefined); continue; } // fährt erst los
+        if (f.d) { assert.equal(e.wege[f.d[0]][f.d[1]], f.w[0]); mitWeg++; } else assert.equal(e.wege.some((g) => g.indexOf(f.w[0]) > 0 && g.indexOf(f.w[2]) === g.indexOf(f.w[0]) + 1), false);
         const [a, ta, b, tb] = f.w, s = Math.min(1, -ta / (tb - ta || 1));
         const [A, B] = [e.orte[a], e.orte[b]];
         gefunden.push({ n: f.n, z: f.z, v: f.v, lat: A[0] + (B[0] - A[0]) * s, lon: A[1] + (B[1] - A[1]) * s });
@@ -102,6 +103,7 @@ test('Wien: geschätzte Positionen treffen die wahren', async () => {
       gesamt++; summe += Math.min(d, 2000); if (!(d < 400)) schlecht++;
     }
   }
+  assert.ok(mitWeg > gesamt * 0.8, `${mitWeg} von ${gesamt} mit bisherigem Weg`);
   console.log(`mittlerer Fehler ${Math.round(summe / gesamt)} m, daneben ${schlecht} von ${gesamt}`);
   assert.ok(schlecht / gesamt < 0.05);
 });
