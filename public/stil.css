@@ -51,6 +51,10 @@ button { cursor: pointer; }
 
 #blatt { position: fixed; z-index: 1100; inset: auto 0 0; max-height: 52vh; max-height: 52dvh; overflow: auto; background: var(--flaeche); border-radius: 14px 14px 0 0; box-shadow: var(--schatten); padding: 14px 16px calc(16px + env(safe-area-inset-bottom)); }
 @media (min-width: 760px) { #blatt { inset: auto auto 34px 10px; width: 420px; max-height: min(560px, calc(100vh - 200px)); border-radius: 12px; } }
+#blatt:not([hidden]) { display: flex; flex-direction: column; }
+#blatt > * { flex: none; }
+#blatt .halte { flex: 0 1 auto; min-height: 150px; overflow: auto; overscroll-behavior: contain; margin-top: 10px; }
+#blatt .halte:empty { min-height: 0; margin: 0; }
 #blatt .oben { display: flex; align-items: flex-start; gap: 12px; }
 #blatt .schild { flex: none; padding: 4px 9px; border-radius: 6px; background: var(--farbe); color: #fff; font-weight: 600; font-size: 18px; }
 #blatt h2 { flex: 1; min-width: 0; margin: 3px 0 0; font-size: 20px; font-weight: 600; line-height: 1.2; text-wrap: balance; }
@@ -62,12 +66,15 @@ button { cursor: pointer; }
 #blatt figure svg { display: block; width: 100%; height: auto; }
 #blatt figcaption { margin-top: 6px; font-size: 14px; }
 @media (prefers-color-scheme: dark) { #blatt figure { background: #cdd7de; color: #2f3c46; } }
-#blatt ol { list-style: none; margin: 14px 0 0; padding: 0; }
+#blatt ol { list-style: none; margin: 0; padding: 0; }
 #blatt ol li { position: relative; display: grid; grid-template-columns: 1fr auto; gap: 0 12px; padding: 7px 0 7px 22px; }
 #blatt ol li::before { content: ""; position: absolute; left: 4px; top: 0; bottom: 0; width: 4px; background: var(--farbe); }
 #blatt ol li:first-child::before { top: 15px; } #blatt ol li:last-child::before { bottom: calc(100% - 17px); }
 #blatt ol li::after { content: ""; position: absolute; left: 0; top: 11px; width: 12px; height: 12px; border: 3px solid var(--farbe); border-radius: 50%; background: var(--flaeche); }
 #blatt ol .vorbei { color: var(--leise); }
+#blatt ol .vorbei::before { background: repeating-linear-gradient(var(--farbe) 0 5px, transparent 5px 10px); }
+#blatt ol .naechster > span { font-weight: 600; }
+#blatt ol time b { font-weight: 600; }
 #blatt ol time { font-variant-numeric: tabular-nums; }
 #blatt ol small { font-size: 13px; color: var(--leise); }
 #blatt ol .aus { text-decoration: line-through; }

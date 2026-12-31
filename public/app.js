@@ -84,7 +84,7 @@ function entpacke(d) {
     f.w = f.halte.map((h) => [h[0], h[1]]);
     f.p = f.w[0];
     // Bisheriger Weg laut Linienverlauf
-    if (f.d) f.davor = d.wege[f.d[0]].slice(0, f.d[1]).map((i) => [d.orte[i][0], d.orte[i][1]]);
+    if (f.d) f.davor = d.wege[f.d[0]].slice(0, f.d[1]).map((i) => d.orte[i]);
   }
 }
 
@@ -588,7 +588,7 @@ function naechsterHalt(halte) {
 let weg = null; // Strecke und Halte aus der ÖBB-Auskunft
 function zeichneWeg(vorher, nachher, halte) {
   const o = ort(offen, Date.now()), hier = [o.lat, o.lon], color = farbe(offen);
-  gefahren.setStyle({ color }).setLatLngs(vorher.length ? [...vorher, hier] : []);
+  gefahren.setStyle({ color }).setLatLngs(vorher.length ? [...vorher.map((p) => [p[0], p[1]]), hier] : []);
   route.setStyle({ color }).setLatLngs(nachher.length ? [hier, ...nachher] : []);
   stationen = halte;
 }
@@ -610,12 +610,39 @@ function zeigeWeg() {
   teile(weg.strecke, weg.halte.slice(naechsterHalt(weg.halte)).filter((h) => h.p && !h.x));
 }
 
+/** Alle Halte der Fahrt: gefahrene blass, daneben die Planzeit und in Rot die Verspätung in Minuten. */
+function halteliste(halte) {
+  const ol = el('ol');
+  const naechster = halte.find((h) => !h.vorbei && !h.x);
+  for (const h of halte) {
+    const li = el('li', h.vorbei ? 'vorbei' : h === naechster ? 'naechster' : '');
+    li.append(el('span', h.x ? 'aus' : '', h.n));
+    const zeit = el('time', '', h.t || '');
+    if (h.v) {
+      const um = el('b', h.v > 0 ? 'spaet' : 'gut', ` ${h.v > 0 ? '+' : '−'}${Math.abs(h.v)}`);
+      um.title = `${Math.abs(h.v)} Min. ${h.v > 0 ? 'verspätet' : 'früher'}`;
+      zeit.append(um);
+    }
+    li.append(zeit);
+    const zusatz = [h.x && 'entfällt', h.g && `Steig ${h.g}`].filter(Boolean).join(', ');
+    if (zusatz) li.append(el('small', '', zusatz));
+    ol.append(li);
+  }
+  return ol;
+}
+
+/** Liste so weit rollen, dass über dem nächsten Halt noch der letzte gefahrene zu sehen ist. */
+function zumNaechsten(liste) {
+  const li = liste.querySelector('.naechster');
+  if (li) liste.scrollTop = li.offsetTop - liste.offsetTop - 44;
+}
+
 async function waehle(f) {
   offen = f;
   keinWeg();
   const b = $('blatt');
   b.style.setProperty('--farbe', farbe(f));
-  const kopf = el('div', 'kopfzeile'), halte = el('div');
+  const kopf = el('div', 'kopfzeile'), halte = el('div', 'halte');
   b.replaceChildren(...[kopf, bild(f), halte].filter(Boolean));
   b.hidden = false;
   b.scrollTop = 0;
@@ -625,8 +652,7 @@ async function waehle(f) {
     const o = ort(f, Date.now()), y = karte.latLngToContainerPoint([o.lat, o.lon]).y;
     if (y > innerHeight * 0.44) karte.panBy([0, y - innerHeight * 0.32]);
   }
-  if (f.zeit) { zeigeWienerHalte(f, halte); return; }
-  if (f.nachPlan && !f.fahrt) { zeigeWienerHalte(f.nachPlan, halte); return; }
+  if (f.zeit || (f.nachPlan && !f.fahrt)) { zeigeWienerHalte(f.zeit ? f : f.nachPlan, halte); zumNaechsten(halte); return; }
   const fahrt = f.gps ? f.fahrt : f.id;
   if (!fahrt) return;
   halte.append(el('p', 'leise', 'Halte werden geladen …'));
@@ -635,18 +661,9 @@ async function waehle(f) {
     if (offen?.id !== f.id) return;
     weg = d;
     zeigeWeg();
-    const ol = el('ol');
     const weiter = naechsterHalt(d.halte);
-    d.halte.forEach((h, i) => {
-      const li = el('li', i < weiter ? 'vorbei' : '');
-      li.append(el('span', h.x ? 'aus' : '', h.n));
-      const zeit = el('time', h.v > 0 ? 'spaet' : '', h.i || h.s);
-      li.append(zeit);
-      const zusatz = [h.x && 'entfällt', h.g && `Steig ${h.g}`, h.v > 0 && `geplant ${h.s}`].filter(Boolean).join(', ');
-      if (zusatz) li.append(el('small', '', zusatz));
-      ol.append(li);
-    });
-    halte.replaceChildren(ol);
+    halte.replaceChildren(halteliste(d.halte.map((h, i) => ({ ...h, t: h.s, vorbei: i < weiter }))));
+    zumNaechsten(halte);
   } catch {
     if (offen?.id === f.id) halte.replaceChildren(el('p', 'leise', 'Die Halte sind gerade nicht abrufbar.'));
   }
@@ -656,13 +673,17 @@ const uhrzeit = (t) => new Date(t).toLocaleTimeString('de-AT', { timeZone: 'Euro
 const kommende = (f) => f.halte.map((h, i) => ({ n: h[2], t: f.zeit[i] })).filter((h) => h.n && h.t > Date.now());
 
 function zeigeWienerHalte(f, ziel) {
-  const jetzt = Date.now();
-  const halte = f.halte.filter((h, i) => h[2] && f.zeit[i] > jetzt).map((h) => ({ n: h[2], p: [h[0], h[1]] }));
+  const spaeter = (offen?.v || 0) * 60_000;
+  // Im Fahrplan stehen Planzeiten, bei den Wiener Linien erwartete Zeiten
+  const jetzt = Date.now() - (f.plan ? spaeter : 0);
+  const alle = f.halte.map((h, i) => ({ n: h[2], p: [h[0], h[1]], z: f.zeit[i], vorbei: f.zeit[i] <= jetzt })).filter((h) => h.n);
+  const halte = alle.filter((h) => !h.vorbei);
   if (offen?.gps) teile(f.w, halte); // echte Position, der Fahrplan kennt nur den Weg
   else zeichneWeg([...(f.davor || []), ...f.w.filter((_, i) => f.zeit[i] <= jetzt)], f.w.filter((_, i) => f.zeit[i] > jetzt), halte);
-  const ol = el('ol');
-  for (const h of kommende(f)) { const li = el('li'); li.append(el('span', '', h.n), el('time', '', uhrzeit(h.t))); ol.append(li); }
-  ziel.replaceChildren(ol);
+  ziel.replaceChildren(halteliste([
+    ...(f.davor || []).map((h) => ({ n: h[2], vorbei: true })), // ohne Zeit, die Wiener Linien liefern nur die nächsten Abfahrten
+    ...alle.map((h) => ({ n: h.n, vorbei: h.vorbei, t: uhrzeit(h.z - (f.plan ? 0 : spaeter)), v: h.vorbei ? null : offen?.v })),
+  ]));
 }
 
 function kopfzeile() {
