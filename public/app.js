@@ -20,7 +20,12 @@ let code = new URLSearchParams(location.hash.slice(1)).get('code') || merke.lies
 if (location.hash.includes('code=')) { merke.setz('code', code); history.replaceState(null, '', location.pathname); }
 
 // ---------- Karte ----------
-const karte = L.map('karte', { zoomControl: false, minZoom: 4, maxZoom: 18, maxBounds: [[30, -32], [74, 52]] });
+const karte = L.map('karte', { zoomControl: false, minZoom: 3, maxZoom: 20, bounceAtZoomLimits: false });
+// Kein fester Rand, der beim Wischen bremst. Nur wer Europa ganz verlässt, wird zurückgeholt.
+karte.on('moveend', () => {
+  const m = karte.getCenter(), ziel = [Math.max(25, Math.min(75, m.lat)), Math.max(-40, Math.min(60, m.lng))];
+  if (Math.abs(ziel[0] - m.lat) > 0.5 || Math.abs(ziel[1] - m.lng) > 0.5) karte.panTo(ziel);
+});
 { // dort weitermachen, wo man zuletzt war, sonst Mitteleuropa
   const [lat, lon, zoom] = (merke.lies('blick') || '').split(',').map(Number);
   if (zoom) karte.setView([lat, lon], zoom); else karte.fitBounds([[42.5, -3], [55.5, 23]]);
@@ -62,7 +67,7 @@ async function kartenstil() {
   } catch (e) {
     // Ältere Geräte ohne WebGL: fertige Bilder von OpenStreetMap
     console.warn(e);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(karte);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 20, maxNativeZoom: 19 }).addTo(karte);
   }
 })();
 
@@ -723,7 +728,7 @@ function zeichen(c, f, x, y, kurs, r) {
   const ton = farbe(f);
   const plan = f.v == null && !f.gps;
   const rand = dunkel.matches ? '#10171d' : '#fff';
-  if (f.gps) { c.beginPath(); c.arc(x, y, r + 5, 0, 7); c.fillStyle = `${ton}40`; c.fill(); }
+  if (f.gps) { c.beginPath(); c.arc(x, y, r + Math.min(5, r * 1.1), 0, 7); c.fillStyle = `${ton}40`; c.fill(); }
   if (kurs != null && r > 3.5) {
     c.save(); c.translate(x, y); c.rotate(kurs);
     c.beginPath(); c.moveTo(0, -r - 6); c.lineTo(r * 0.75, -r + 1); c.lineTo(-r * 0.75, -r + 1); c.closePath();
@@ -758,7 +763,7 @@ function zeichne() {
     if (Math.hypot(q.x - p.x, q.y - p.y) < 160) { p.x = q.x; p.y = q.y; } else { g.lat = o.lat; g.lon = o.lon; }
     if (p.x < -40 || p.y < -40 || p.x > breite + 40 || p.y > hoehe + 40) continue;
     const gross = ['wb', 'rj', 'fern', 'nacht'].includes(f.k);
-    const r = (zoom < 6 ? (gross ? 2.8 : 2) : zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
+    const r = (zoom < 4 ? 1.8 : zoom < 6 ? (gross ? 2.8 : 2) : zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
     stift.globalAlpha = blass(f); // der gewählte Weg soll lesbar bleiben
     zeichen(stift, f, p.x, p.y, o.kurs, r);
     treffer.push([p.x, p.y, f, r]);
