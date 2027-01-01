@@ -25,9 +25,32 @@ const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxB
 if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
 L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
   bounds: [[46.35, 9.4], [49.04, 17.2]], maxZoom: 18,
-  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, ohne Gewähr',
+  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, Ausland: Natural Earth, ohne Gewähr',
 }).addTo(karte);
 karte.attributionControl.setPrefix(false);
+// ---------- Ausland, nur zu erahnen ----------
+// Grenzen, Bahnstrecken und Städte aus public/ausland.json, unter der Österreich-Karte
+karte.createPane('ausland').style.cssText = 'z-index:150;pointer-events:none';
+const nacht = matchMedia('(prefers-color-scheme: dark)');
+let staedte = [];
+fetch('/ausland.json').then((r) => r.json()).then((d) => {
+  const auspacken = (l) => {
+    const p = [];
+    for (let i = 0, a = 0, b = 0; i < l.length; i += 2) p.push([(a += l[i]) / 1000, (b += l[i + 1]) / 1000]);
+    return p;
+  };
+  const art = { renderer: L.canvas({ pane: 'ausland', padding: 0.3 }), pane: 'ausland', interactive: false, smoothFactor: 1.5 };
+  const bahn = L.polyline(d.bahn.map(auspacken), art).addTo(karte);
+  const grenzen = L.polyline(d.grenzen.map(auspacken), art).addTo(karte);
+  const faerbe = () => {
+    bahn.setStyle({ color: nacht.matches ? '#2b3944' : '#c3cdd3', weight: 1 });
+    grenzen.setStyle({ color: nacht.matches ? '#43545f' : '#a9b6be', weight: 1.4, dashArray: '6 4' });
+  };
+  faerbe();
+  nacht.addEventListener('change', faerbe);
+  staedte = d.staedte;
+}).catch(() => {}); // nur Zierde, die Karte geht auch ohne
+
 const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
 const stift = flaeche.getContext('2d');
 const route = L.polyline([], { weight: 5, opacity: 0.75, interactive: false }).addTo(karte);
@@ -472,6 +495,19 @@ function zeichne() {
   stift.font = '600 12px Barlow, sans-serif';
   stift.textBaseline = 'middle';
   treffer = [];
+  // Städte im Ausland, die größten zuerst
+  const belegt = [];
+  stift.fillStyle = nacht.matches ? '#5d707d' : '#8795a0';
+  stift.font = '500 12px Barlow, sans-serif';
+  for (const [n, lat, lon, einwohner] of staedte) {
+    if (einwohner < ({ 6: 300_000, 7: 120_000, 8: 50_000 }[zoom] ?? 0)) break;
+    const { x, y } = karte.latLngToContainerPoint([lat, lon]);
+    if (x < -60 || y < -10 || x > breite || y > hoehe + 10 || belegt.some(([a, b]) => Math.abs(a - x) < 74 && Math.abs(b - y) < 20)) continue;
+    belegt.push([x, y]);
+    stift.beginPath(); stift.arc(x, y, 2, 0, 7); stift.fill();
+    stift.fillText(n, x + 5, y);
+  }
+  stift.font = '600 12px Barlow, sans-serif';
   const schilder = new Set();
   const blass = (f) => (stationen.length && offen?.id !== f.id ? 0.35 : 1);
   for (const f of sichtbar) {
