@@ -102,6 +102,40 @@ export function wienerMonitor(netz, punkte, jetzt) {
   return { message: { messageCode: 1, value: 'OK' }, data: { monitors } };
 }
 
+// ---------- Nachbarländer (Transitous) ----------
+const AUSLAND = [
+  ['ICE', 'HIGHSPEED_RAIL', 60, [['Stuttgart Hbf', 48.784, 9.182], ['Augsburg Hbf', 48.365, 10.886], ['München Hbf', 48.14, 11.558]], [0, 70, 105]],
+  ['RJX', 'HIGHSPEED_RAIL', 60, [['München Hbf', 48.14, 11.558], ['Salzburg Hbf', 47.813, 13.045], ['Wien Hbf', 48.185, 16.376], ['Budapest-Keleti', 47.5, 19.084]], [0, 90, 235, 395]],
+  ['EC', 'LONG_DISTANCE', 120, [['Praha hl.n.', 50.083, 14.436], ['Brno hl.n.', 49.19, 16.613], ['Wien Hbf', 48.185, 16.376]], [0, 150, 240]],
+  ['RE5', 'REGIONAL_RAIL', 30, [['München Hbf', 48.14, 11.558], ['Rosenheim', 47.85, 12.119], ['Salzburg Hbf', 47.813, 13.045]], [0, 40, 115]],
+  ['S1', 'SUBURBAN', 10, [['München Hbf', 48.14, 11.558], ['Freising', 48.395, 11.744]], [0, 40]],
+  ['FLX 5', 'COACH', 30, [['München Hbf', 48.14, 11.558], ['Augsburg Hbf', 48.365, 10.886]], [0, 60]],
+];
+const isoZeit = (ms) => new Date(ms).toISOString();
+const platz = ([name, lat, lon]) => ({ name, lat, lon });
+export function auslandsZuege(q) {
+  const [von, bis] = ['startTime', 'endTime'].map((k) => Date.parse(q.get(k))), liste = [];
+  const genau = 10 ** (5 - Number(q.get('precision')));
+  for (const [nr, [name, mode, takt, halte, min]] of AUSLAND.entries()) {
+    if (Number(q.get('zoom')) < 7 && /REGIONAL|SUBURBAN/.test(mode)) continue;
+    for (let s = Math.floor((von - 8 * 36e5) / (takt * 6e4)) * takt * 6e4, i = 0; s < bis; s += takt * 6e4, i++) {
+      const v = nr === 2 ? null : (i % 4) * 2;
+      for (let h = 1; h < halte.length; h++) {
+        const ab = s + (min[h - 1] + (h > 1 ? 2 : 0)) * 6e4, an = s + min[h] * 6e4, d = (v || 0) * 6e4;
+        if (ab + d > bis || an + d < von) continue;
+        const zug = /\d/.test(name) ? name : `${name} ${(s / (takt * 6e4)) % 900}`;
+        liste.push({ trips: [{ tripId: `${nr}_${s}`, displayName: zug }], mode, from: platz(halte[h - 1]), to: platz(halte[h]), departure: isoZeit(ab + d), arrival: isoZeit(an + d), scheduledDeparture: isoZeit(ab), scheduledArrival: isoZeit(an), realTime: v != null, polyline: kodiere([halte[h - 1], halte[h]].map((p) => [p[1] / genau, p[2] / genau])) });
+      }
+    }
+  }
+  return liste;
+}
+export function auslandsFahrt(id) {
+  const [nr, s] = id.split('_').map(Number), [, , , halte, min] = AUSLAND[nr];
+  const stopp = halte.map((h, i) => ({ ...platz(h), arrival: isoZeit(s + min[i] * 6e4 + 12e4), scheduledArrival: isoZeit(s + min[i] * 6e4), departure: isoZeit(s + min[i] * 6e4 + 12e4), scheduledDeparture: isoZeit(s + min[i] * 6e4) }));
+  return { legs: [{ from: stopp[0], intermediateStops: stopp.slice(1, -1), to: stopp.at(-1), headsign: halte.at(-1)[0], agencyName: 'Probebahn', realTime: true, legGeometry: { points: kodiere(halte.map((p) => [p[1], p[2]])), precision: 5 } }] };
+}
+
 export const schalter = { oebb: true };
 const wien = (ms) => new Date(ms).toLocaleString('sv-SE', { timeZone: 'Europe/Vienna' }).replace(' ', 'T');
 export function starte(port) {
@@ -110,6 +144,8 @@ export function starte(port) {
     const url = new URL(req.url, 'http://x');
     if (url.pathname === '/schalter') { schalter.oebb = url.searchParams.get('oebb') === '1'; return res.end('ok'); }
     if (req.url === '/hafas' && !schalter.oebb) { res.writeHead(500); return res.end(); }
+    if (url.pathname === '/api/v6/map/trips') return res.end(JSON.stringify(auslandsZuege(url.searchParams)));
+    if (url.pathname === '/api/v6/trip') return res.end(JSON.stringify(auslandsFahrt(url.searchParams.get('tripId'))));
     const tabelle = url.pathname.match(/ogd-(\w+)\.csv$/)?.[1];
     if (tabelle) return res.end(netz[tabelle]);
     if (url.pathname === '/wl/monitor') return res.end(JSON.stringify(wienerMonitor(netz, new Set(url.searchParams.getAll('stopId')), Date.now())));
@@ -135,7 +171,7 @@ export function starte(port) {
 
 if (process.argv[2] === 'karte') {
   await starte(4011);
-  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom', WIENERLINIEN_URL: 'http://localhost:4011/wl', FAHRPLAN_URL: process.env.FAHRPLAN_URL || 'http://localhost:4020' });
+  Object.assign(process.env, { HAFAS_AID: 'probe', HAFAS_URL: 'http://localhost:4011/hafas', WESTBAHN_FAHRTEN_URL: 'http://localhost:4011/fahrten', WESTBAHN_STROM_URL: 'http://localhost:4011/strom', WIENERLINIEN_URL: 'http://localhost:4011/wl', TRANSITOUS_URL: process.env.TRANSITOUS_URL || 'http://localhost:4011', FAHRPLAN_URL: process.env.FAHRPLAN_URL || 'http://localhost:4020' });
   if (process.argv[3] === 'ohne-oebb') delete process.env.HAFAS_AID;
   await import('../lokal.js');
 }

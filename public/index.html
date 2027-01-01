@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Unterwegs – Öffis in Österreich live</title>
+<title>Unterwegs – Test mit Nachbarländern</title>
 <meta name="description" content="Live-Karte der Züge, Busse, Bims und U-Bahnen in Österreich.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#17324d">
@@ -17,7 +17,7 @@
 
 <header id="kopf">
   <form id="suche" role="search">
-    <input id="text" type="search" placeholder="Zug, Linie, Ziel oder Betreiber" aria-label="Suchen" autocomplete="off" enterkeyhint="search">
+    <input id="text" type="search" placeholder="Testversion: Zug, Linie oder Ziel" aria-label="Suchen" autocomplete="off" enterkeyhint="search">
     <button type="button" id="mehr" aria-expanded="false" aria-controls="tafel">Filter</button>
   </form>
   <div id="arten" role="group" aria-label="Verkehrsmittel"></div>
@@ -31,6 +31,7 @@
       <li><canvas data-probe="echt" width="56" height="56"></canvas> Berechnet aus Fahrplan und Echtzeitdaten, in Wien ersatzweise aus Abfahrtszeiten</li>
       <li><canvas data-probe="plan" width="56" height="56"></canvas> Berechnet nur aus dem Fahrplan</li>
     </ul>
+    <p class="hinweis">Testversion: Züge in den Nachbarländern kommen von Transitous, ohne GPS. Ziel und Betreiber erscheinen dort erst beim Antippen.</p>
   </section>
 </header>
 

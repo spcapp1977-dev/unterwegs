@@ -87,3 +87,4 @@ button { cursor: pointer; }
 #tor input { border: 1px solid var(--rand); background: none; }
 #tor #falsch { margin: 8px 0 0; color: var(--spaet); }
 #tor button { margin-top: 10px; border: 0; background: var(--tinte); color: var(--auf-tinte); font-weight: 600; }
+#tafel .hinweis { margin: 10px 0 0; color: var(--leise); font-size: 14px; }
