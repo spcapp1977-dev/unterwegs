@@ -11,8 +11,8 @@ Live-Karte der öffentlichen Verkehrsmittel in Österreich: Züge, S-Bahn, U-Bah
 | Wiener Linien, Open Data (Stadt Wien – data.wien.gv.at, CC BY 4.0) | U-Bahn, Bim und Bus in Wien, nur als Ersatz | geschätzt aus Abfahrtszeiten |
 | Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at | Fahrplan fast aller Öffis in Österreich, wo Live-Daten fehlen | berechnet nur aus dem Fahrplan |
 | Transitous – transitous.org/sources | Züge in ganz Europa (Testversion) | berechnet aus Fahrplan und, wo vorhanden, Echtzeitdaten |
-| basemap.at | Kartenhintergrund (CC BY 4.0) | |
-| Natural Earth | Europakarte und Länderumrisse (gemeinfrei), erzeugt mit `karte/europa.py` | |
+| OpenFreeMap (Daten: OpenStreetMap, ODbL) | Kartenhintergrund | |
+| Natural Earth | Länderumrisse zum Filtern und Hervorheben (gemeinfrei), erzeugt mit `karte/europa.py` | |
 
 Ein gefüllter Punkt beruht auf Echtzeitdaten, ein hohler nur auf dem Fahrplan. Ein Punkt mit Hof ist eine GPS-Position.
 
@@ -78,4 +78,4 @@ Transitous erlaubt nur quelloffene, nicht kommerzielle Projekte. Vor einem Start
 - `public/` die Karte selbst (Leaflet, ohne Build-Schritt)
 - `lokal.js` Server für den eigenen Rechner, `test/` Tests und nachgebaute Quellen
 
-Enthalten sind Leaflet (BSD-2-Clause) und die Schrift Barlow (OFL); ihre Lizenztexte liegen bei.
+Enthalten sind Leaflet (BSD-2-Clause), MapLibre GL (BSD-3-Clause), dessen Leaflet-Anbindung (ISC) und die Schrift Barlow (OFL); ihre Lizenztexte liegen bei.

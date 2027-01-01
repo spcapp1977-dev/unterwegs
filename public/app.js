@@ -27,47 +27,117 @@ const karte = L.map('karte', { zoomControl: false, minZoom: 4, maxZoom: 18, maxB
 }
 karte.on('moveend', () => { const m = karte.getCenter(); merke.setz('blick', [m.lat.toFixed(4), m.lng.toFixed(4), karte.getZoom()].join()); });
 if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
-L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
-  bounds: [[46.35, 9.4], [49.04, 17.2]], maxZoom: 18,
-  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, Europakarte: Natural Earth, Züge außerhalb Österreichs: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende, ohne Gewähr',
-}).addTo(karte);
 karte.attributionControl.setPrefix(false);
-// ---------- Gezeichnete Europakarte ----------
-// Land, Küsten, Grenzen, Bahnstrecken und Städte aus public/europa.json, unter der Österreich-Karte
-karte.createPane('ausland').style.cssText = 'z-index:150;pointer-events:none';
+karte.attributionControl.addAttribution('<a href="https://openfreemap.org">OpenFreeMap</a> © <a href="https://www.openmaptiles.org/">OpenMapTiles</a>, Daten von <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, Fahrplan: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Züge außerhalb Österreichs: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>, ohne Gewähr');
+
+// ---------- Hintergrund: OpenStreetMap über OpenFreeMap ----------
+karte.createPane('grund').style.cssText = 'z-index:150;pointer-events:none';
 const nacht = matchMedia('(prefers-color-scheme: dark)');
-let staedte = [];
-let laender = []; // Umrisse für den Länderfilter
+const skript = (src) => new Promise((ok, fehler) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = fehler; document.head.append(s); });
+
+/** Der fertige Stil, mit deutschen Namen und deutlicheren Bahnstrecken */
+async function kartenstil() {
+  const r = await fetch(`https://tiles.openfreemap.org/styles/${nacht.matches ? 'dark' : 'positron'}`);
+  if (!r.ok) throw new Error(`OpenFreeMap antwortet mit ${r.status}`);
+  const stil = await r.json();
+  for (const l of stil.layers) {
+    const text = l.layout?.['text-field'];
+    if (text && JSON.stringify(text).includes('name')) l.layout['text-field'] = ['coalesce', ['get', 'name:de'], ['get', 'name:latin'], ['get', 'name']];
+  }
+  stil.layers = stil.layers.filter((l) => !/^railway/.test(l.id));
+  const vor = stil.layers.findIndex((l) => /^boundary/.test(l.id));
+  const ton = nacht.matches ? '#4a5c69' : '#8fa0ac';
+  stil.layers.splice(vor < 0 ? stil.layers.length : vor, 0, {
+    id: 'bahn', type: 'line', source: 'openmaptiles', 'source-layer': 'transportation',
+    filter: ['all', ['in', ['get', 'class'], ['literal', ['rail', 'transit']]], ['!', ['has', 'service']]],
+    paint: { 'line-color': ton, 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.5, 10, 1, 14, 2, 18, 4] },
+  });
+  return stil;
+}
+(async () => {
+  try {
+    const [stil] = await Promise.all([kartenstil(), skript('/vendor/maplibre-gl.js').then(() => skript('/vendor/leaflet-maplibre-gl.js'))]);
+    const grund = L.maplibreGL({ style: stil, pane: 'grund', attributionControl: false, padding: 0.15 }).addTo(karte);
+    nacht.addEventListener('change', async () => grund.getMaplibreMap().setStyle(await kartenstil()));
+  } catch (e) {
+    // Ältere Geräte ohne WebGL: fertige Bilder von OpenStreetMap
+    console.warn(e);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 18 }).addTo(karte);
+  }
+})();
+
+// ---------- Länder ----------
+let laender = []; // Umrisse zum Filtern und Hervorheben
 fetch('/europa.json').then((r) => r.json()).then((d) => {
   const auspacken = (l) => {
     const p = [];
     for (let i = 0, a = 0, b = 0; i < l.length; i += 2) p.push([(a += l[i]) / 1000, (b += l[i + 1]) / 1000]);
     return p;
   };
-  const art = { renderer: L.canvas({ pane: 'ausland', padding: 0.3 }), pane: 'ausland', interactive: false, smoothFactor: 1.5 };
-  const land = L.polygon(d.land.map((f) => f.map(auspacken)), { ...art, stroke: false, fillOpacity: 1 }).addTo(karte);
-  const kueste = L.polyline(d.kueste.map(auspacken), art).addTo(karte);
-  const bahn = L.polyline(d.bahn.map(auspacken), art).addTo(karte);
-  const grenzen = L.polyline(d.grenzen.map(auspacken), art).addTo(karte);
-  const faerbe = () => {
-    land.setStyle({ fillColor: nacht.matches ? '#10171d' : '#e6eaec' });
-    kueste.setStyle({ color: nacht.matches ? '#3a4b57' : '#aebcc5', weight: 1 });
-    bahn.setStyle({ color: nacht.matches ? '#2b3944' : '#c3cdd3', weight: 1 });
-    grenzen.setStyle({ color: nacht.matches ? '#43545f' : '#a9b6be', weight: 1.4, dashArray: '6 4' });
-  };
-  const ausduennen = () => { const nah = karte.getZoom() >= 6; bahn.setStyle({ weight: nah ? 1 : 0.6, opacity: nah ? 1 : 0.7 }); };
-  faerbe();
-  ausduennen();
-  karte.on('zoomend', ausduennen);
-  nacht.addEventListener('change', faerbe);
-  staedte = d.staedte;
-  laender = d.laender.map(([name, ...ringe]) => {
+  laender = d.map(([name, ...ringe]) => {
     const r = ringe.map(auspacken), p = r.flat();
     return { name, r, s: Math.min(...p.map((q) => q[0])), n: Math.max(...p.map((q) => q[0])), w: Math.min(...p.map((q) => q[1])), o: Math.max(...p.map((q) => q[1])) };
   });
   $('land').append(...laender.map((l) => new Option(l.name, l.name)));
   auswerten();
-}).catch(() => {}); // nur Zierde, die Karte geht auch ohne
+}).catch(() => {}); // ohne Umrisse fehlen nur Länderfilter und Hervorhebung
+
+/** Legt einen Schleier über alles außer den genannten Ländern. */
+const Schleier = L.Layer.extend({
+  onAdd() {
+    this.c = L.DomUtil.create('canvas', 'leaflet-zoom-animated', karte.getPane('grund'));
+    this.c.style.cssText = 'position:absolute;z-index:2;transition:opacity .3s;opacity:0';
+    karte.on('moveend zoomend resize viewreset', this.male, this);
+    karte.on('zoomanim', this.mitzoomen, this);
+    nacht.addEventListener('change', () => this.male());
+  },
+  zeige(namen) {
+    const neu = namen.join('|');
+    if (neu === this.namen) return;
+    this.namen = neu;
+    this.hell = laender.filter((l) => namen.includes(l.name));
+    if (this.hell.length) this.male();
+    this.c.style.opacity = this.hell.length ? 1 : 0;
+  },
+  mitzoomen(e) { L.DomUtil.setTransform(this.c, karte._latLngBoundsToNewLayerBounds(this.grenzen || karte.getBounds(), e.zoom, e.center).min, karte.getZoomScale(e.zoom, this.zoom)); },
+  male() {
+    if (!this.hell?.length) return;
+    const rand = 0.25, g = karte.getSize(), d = Math.min(devicePixelRatio || 1, 2);
+    const ecke = karte.containerPointToLayerPoint([-g.x * rand, -g.y * rand]).round();
+    const [b, h] = [g.x * (1 + 2 * rand), g.y * (1 + 2 * rand)];
+    this.zoom = karte.getZoom();
+    this.grenzen = L.latLngBounds(karte.layerPointToLatLng(ecke), karte.layerPointToLatLng(ecke.add([b, h])));
+    this.c.width = b * d; this.c.height = h * d;
+    this.c.style.width = `${b}px`; this.c.style.height = `${h}px`;
+    L.DomUtil.setTransform(this.c, ecke, 1);
+    const s = this.c.getContext('2d');
+    s.setTransform(d, 0, 0, d, 0, 0);
+    s.fillStyle = nacht.matches ? 'rgb(8 12 16 / .78)' : 'rgb(255 255 255 / .74)';
+    s.fillRect(0, 0, b, h);
+    const pfad = new Path2D();
+    for (const l of this.hell) {
+      if (l.s > this.grenzen.getNorth() || l.n < this.grenzen.getSouth() || l.w > this.grenzen.getEast() || l.o < this.grenzen.getWest()) continue;
+      for (const r of l.r) {
+        let vor;
+        for (const q of r) {
+          const p = karte.latLngToLayerPoint(q)._subtract(ecke);
+          if (!vor) pfad.moveTo(p.x, p.y); else if (Math.abs(p.x - vor.x) + Math.abs(p.y - vor.y) < 1) continue; else pfad.lineTo(p.x, p.y);
+          vor = p;
+        }
+        pfad.closePath();
+      }
+    }
+    s.globalCompositeOperation = 'destination-out';
+    s.fillStyle = s.strokeStyle = '#000';
+    s.fill(pfad, 'evenodd');
+    s.globalCompositeOperation = 'source-over';
+    s.lineJoin = 'round';
+    s.lineWidth = 1.5;
+    s.strokeStyle = nacht.matches ? 'rgb(190 212 230 / .7)' : 'rgb(23 50 77 / .6)';
+    s.stroke(pfad);
+  },
+});
+const schleier = new Schleier().addTo(karte);
 
 const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
 const stift = flaeche.getContext('2d');
@@ -423,6 +493,12 @@ const landVon = new Map();
 function landDes(f) {
   const [y, x] = f.p, alt = landVon.get(f.id);
   if (alt && Math.abs(alt.y - y) < 0.01 && Math.abs(alt.x - x) < 0.015) return alt.name;
+  // Auf langen Brücken gilt das Land, aus dem der Zug kommt
+  const name = landAn(y, x) || alt?.name || '';
+  landVon.set(f.id, { y, x, name });
+  return name;
+}
+function landAn(y, x) {
   const drin = (l) => {
     if (y < l.s || y > l.n || x < l.w || x > l.o) return false;
     let innen = false;
@@ -431,7 +507,7 @@ function landDes(f) {
     }
     return innen;
   };
-  // Die Umrisse sind vereinfacht: an der Küste zählt das nächste Land bis etwa 6 km, auf langen Brücken das, aus dem der Zug kommt
+  // Die Umrisse sind vereinfacht: an der Küste zählt das nächste Land bis etwa 6 km
   const naechstes = () => {
     let bestes = '', weit = 0.055;
     for (const l of laender) {
@@ -445,9 +521,40 @@ function landDes(f) {
     }
     return bestes;
   };
-  const name = laender.find(drin)?.name || naechstes() || alt?.name || '';
-  landVon.set(f.id, { y, x, name });
-  return name;
+  return laender.find(drin)?.name || naechstes();
+}
+
+/** Alle Länder einer Strecke in Fahrtrichtung. Kurze Streifzüge über die Grenze ohne Halt zählen nicht. */
+function laenderDerStrecke(linie, halte) {
+  const km = new Map();
+  let laenge = 0;
+  for (let i = 1; i < linie.length; i++) laenge += karte.distance(linie[i - 1], linie[i]) / 1000;
+  const schritt = Math.max(1, laenge / 600);
+  for (let i = 1; i < linie.length; i++) {
+    const [a, b] = [linie[i - 1], linie[i]], weit = karte.distance(a, b) / 1000, n = Math.max(1, Math.ceil(weit / schritt));
+    if (weit > 30) { // Gerade ohne bekannten Verlauf: nur die Enden sind sicher
+      for (const p of [a, b]) { const name = landAn(p[0], p[1]); if (name) km.set(name, (km.get(name) || 0) + weit / 2); }
+      continue;
+    }
+    for (let j = 0; j < n; j++) {
+      const t = (j + 0.5) / n, name = landAn(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t);
+      if (name) km.set(name, (km.get(name) || 0) + weit / n);
+    }
+  }
+  const mitHalt = new Set(halte.filter((h) => h.p).map((h) => landAn(h.p[0], h.p[1])).filter(Boolean));
+  return [...new Set([...km.keys(), ...mitHalt])].filter((n) => km.get(n) >= 8 || mitHalt.has(n));
+}
+
+/** Hebt die Länder des ausgewählten Fahrzeugs hervor, solange die Strecke lädt das aktuelle. */
+function hebeHervor(linie, halte = []) {
+  if (!offen || !laender.length) return;
+  const marke = `${offen.id}|${linie?.length || 0}|${halte.length}`;
+  if (marke === hebeHervor.marke) return;
+  hebeHervor.marke = marke;
+  const namen = linie?.length > 1 ? laenderDerStrecke(linie, halte) : [];
+  Object.assign(hebeHervor, { id: offen.id, namen });
+  if (namen.length > 1) kopfzeile();
+  schleier.zeige(namen.length ? namen : [landDes(offen)].filter(Boolean));
 }
 const gewaehlt = new Set((merke.lies('arten') || '').split(',').filter((k) => k in ARTEN));
 let sichtbar = [];
@@ -636,18 +743,6 @@ function zeichne() {
   stift.font = '600 12px Barlow, sans-serif';
   stift.textBaseline = 'middle';
   treffer = [];
-  // Städte im Ausland, die größten zuerst
-  const belegt = [];
-  stift.fillStyle = nacht.matches ? '#5d707d' : '#8795a0';
-  stift.font = '500 12px Barlow, sans-serif';
-  for (const [n, lat, lon, einwohner] of staedte) {
-    if (einwohner < ({ 4: 1_500_000, 5: 700_000, 6: 300_000, 7: 120_000, 8: 50_000 }[zoom] ?? 0)) break;
-    const { x, y } = karte.latLngToContainerPoint([lat, lon]);
-    if (x < -60 || y < -10 || x > breite || y > hoehe + 10 || belegt.some(([a, b]) => Math.abs(a - x) < 74 && Math.abs(b - y) < 20)) continue;
-    belegt.push([x, y]);
-    stift.beginPath(); stift.arc(x, y, 2, 0, 7); stift.fill();
-    stift.fillText(n, x + 5, y);
-  }
   stift.font = '600 12px Barlow, sans-serif';
   const schilder = new Set();
   const blass = (f) => (stationen.length && offen?.id !== f.id ? 0.35 : 1);
@@ -745,7 +840,7 @@ karte.on('click', (e) => {
 addEventListener('keydown', (e) => { if (e.key === 'Escape') schliesse(); });
 
 function schliesse() { offen = null; $('blatt').hidden = true; keinWeg(); }
-function keinWeg() { weg = null; stationen = []; route.setLatLngs([]); gefahren.setLatLngs([]); }
+function keinWeg() { hebeHervor.marke = ''; if (!offen) schleier.zeige([]); weg = null; stationen = []; route.setLatLngs([]); gefahren.setLatLngs([]); }
 
 const el = (art, klasse, text) => { const n = document.createElement(art); if (klasse) n.className = klasse; if (text != null) n.textContent = text; return n; };
 function lage(v) {
@@ -769,6 +864,9 @@ function zeichneWeg(vorher, nachher, halte) {
   gefahren.setStyle({ color }).setLatLngs(vorher.length ? [...vorher.map((p) => [p[0], p[1]]), hier] : []);
   route.setStyle({ color }).setLatLngs(nachher.length ? [hier, ...nachher] : []);
   stationen = halte;
+  // Bei ganzen Fahrten zählen auch die schon gefahrenen Halte
+  const ganz = weg?.strecke?.length > 1 ? weg.strecke : [...vorher, ...nachher].map((p) => [p[0], p[1]]);
+  hebeHervor(ganz, weg?.halte || (offen.halte || offen.nachPlan?.halte || halte).map((h) => (Array.isArray(h) ? { p: h[2] && h } : h)));
 }
 /** Trennt eine Strecke dort, wo das Fahrzeug ihr am nächsten ist. */
 function teile(linie, halte) {
@@ -842,6 +940,7 @@ async function waehle(f) {
   b.replaceChildren(...[kopf, bild(f), halte].filter(Boolean));
   b.hidden = false;
   b.scrollTop = 0;
+  hebeHervor();
   kopfzeile();
   if ((f.zeit && !f.eu) || (f.nachPlan && !f.fahrt)) { zeigeWienerHalte(f.zeit ? f : f.nachPlan, halte); zumNaechsten(halte); insBild(); return; }
   const fahrt = f.eu || (f.gps ? f.fahrt : f.id);
@@ -897,7 +996,7 @@ function kopfzeile() {
   if (f.h) p.append(`, nächster Halt ${f.h}${f.hz ? ` (geplant ${f.hz})` : ''}`);
   const art = f.plan ? 'Position nur aus dem Fahrplan berechnet' : f.zeit && !f.eu ? 'Position aus Abfahrtszeiten geschätzt' : f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
   const mit = [...new Set((f.zug || []).map((g) => g.n))].filter((n) => n !== f.n);
-  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, mit.length && `gekuppelt mit ${mit.join(', ')}`, art, f.ortszeit && 'Zeiten in Ortszeit'].filter(Boolean).join(' · '));
+  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, hebeHervor.id === f.id && hebeHervor.namen.length > 1 && `fährt durch ${hebeHervor.namen.join(', ')}`, mit.length && `gekuppelt mit ${mit.join(', ')}`, art, f.ortszeit && 'Zeiten in Ortszeit'].filter(Boolean).join(' · '));
   // Fokus auf dem Schließen-Knopf behalten, wenn sich der Kopf erneuert
   const fokus = document.activeElement?.classList.contains('zu');
   kopf.replaceChildren(oben, p, klein);
