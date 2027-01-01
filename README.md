@@ -10,9 +10,9 @@ Live-Karte der öffentlichen Verkehrsmittel in Österreich: Züge, S-Bahn, U-Bah
 | ÖBB-Auskunft (Scotty) | ÖBB, Postbus, Wiener Linien und die meisten anderen Betreiber | berechnet aus Fahrplan und Echtzeitdaten |
 | Wiener Linien, Open Data (Stadt Wien – data.wien.gv.at, CC BY 4.0) | U-Bahn, Bim und Bus in Wien, nur als Ersatz | geschätzt aus Abfahrtszeiten |
 | Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at | Fahrplan fast aller Öffis in Österreich, wo Live-Daten fehlen | berechnet nur aus dem Fahrplan |
-| Transitous – transitous.org/sources | Züge in den Nachbarländern (Testversion) | berechnet aus Fahrplan und, wo vorhanden, Echtzeitdaten |
+| Transitous – transitous.org/sources | Züge in ganz Europa (Testversion) | berechnet aus Fahrplan und, wo vorhanden, Echtzeitdaten |
 | basemap.at | Kartenhintergrund (CC BY 4.0) | |
-| Natural Earth | Umriss Österreichs (gemeinfrei) | |
+| Natural Earth | Europakarte und Länderumrisse (gemeinfrei), erzeugt mit `karte/europa.py` | |
 
 Ein gefüllter Punkt beruht auf Echtzeitdaten, ein hohler nur auf dem Fahrplan. Ein Punkt mit Hof ist eine GPS-Position.
 
@@ -59,9 +59,9 @@ Die Daten bereitet GitHub einmal täglich auf (`.github/workflows/fahrplan.yml`,
 2. Im GitHub-Repo unter „Settings“, „Secrets and variables“, „Actions“ zwei Secrets anlegen: `MVO_BENUTZER` und `MVO_PASSWORT`.
 3. Unter „Actions“ den Ablauf „Fahrplan aufbereiten“ wählen und „Run workflow“ drücken.
 
-## Züge in den Nachbarländern (Testversion)
+## Züge in ganz Europa (Testversion)
 
-`lib/transitous.js` holt Züge aus Transitous. Österreich bleibt dabei ausgespart, dort gelten die eigenen Quellen. Fernzüge kommen für das ganze Gebiet, Regionalzüge und S-Bahnen erst beim Hineinzoomen.
+`lib/transitous.js` holt Züge aus Transitous. Abgedeckt ist ganz Europa, Österreich bleibt ausgespart, dort gelten die eigenen Quellen. Fernzüge kommen für das ganze Gebiet, Regionalzüge und S-Bahnen erst beim Hineinzoomen.
 
 Transitous erlaubt nur quelloffene, nicht kommerzielle Projekte. Vor einem Start mit vielen Besuchern die Betreiber fragen: https://transitous.org/api/. Antworten werden 90 Sekunden geteilt, je Serverinstanz gehen höchstens 15 Kartenabfragen pro Minute hinaus. `TRANSITOUS_AUS=1` schaltet die Quelle ab.
 

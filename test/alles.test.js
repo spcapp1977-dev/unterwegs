@@ -131,11 +131,11 @@ test('Zu jeder Fahrzeugart gibt es eine Zeichnung', async () => {
   for (const k of ['wb', 'rj', 'ice', 'fern', 'nacht', 'regio', 's', 'u', 'bim', 'bus', 'sev', 'schiff', 'seil']) assert.ok(BILDER[k]?.[1].includes('<path'), k);
 });
 
-test('Nachbarländer: Züge ohne Österreich-Teil, ohne Busse, mit Verspätung', async () => {
+test('Europa: Züge ohne Österreich-Teil, ohne Busse, mit Verspätung', async () => {
   process.env.TRANSITOUS_URL = 'http://localhost:4012';
-  const { GET } = await import('../api/nachbarn.js');
+  const { GET } = await import('../api/europa.js');
   const { inOesterreich } = await import('../lib/geo.js');
-  const ruf = async (q) => GET(new Request(`http://x/api/nachbarn?${q}`));
+  const ruf = async (q) => GET(new Request(`http://x/api/europa?${q}`));
   const fern = await (await ruf('g=fern')).json();
   assert.ok(fern.v.length > 4 && fern.v.every((f) => ['rj', 'fern'].includes(f.k)));
   assert.ok(fern.v.some((f) => f.s[0][3] === null) && fern.v.some((f) => f.s[0][3] > 0));
@@ -144,12 +144,13 @@ test('Nachbarländer: Züge ohne Österreich-Teil, ohne Busse, mit Verspätung',
     assert.ok(f.zt.every((z, i) => !i || z >= f.zt[i - 1]));
     assert.ok(f.w.every(([a, b]) => !inOesterreich(a, b, 2.9)), f.n);
   }
-  assert.ok(fern.v.some((f) => f.k === 'rj' && Math.abs(f.w[0][0] - 48.14) < 0.01)); // Abfahrt München
-  const nah = await (await ruf('g=nah&x=2&y=6')).json();
+  assert.ok(fern.v.some((f) => f.k === 'rj' && f.w[0][1] < 13)); // zwischen München und Salzburg
+  assert.ok(fern.v.every((f) => f.zt[0] >= -41 && f.zt.at(-1) <= 331)); // nur das nächste Stück
+  const nah = await (await ruf('g=nah&x=14&y=7')).json();
   assert.ok(nah.v.some((f) => f.k === 's') && nah.v.some((f) => f.n === 'RE5') && !nah.v.some((f) => f.n.startsWith('FLX')));
   const d = await (await ruf(`id=${encodeURIComponent(fern.v[0].eu)}`)).json();
   assert.ok(d.halte.length > 2 && d.b === 'Probebahn' && d.halte[0].v === 2);
-  assert.equal((await ruf('g=nah&x=9&y=0')).status, 400);
+  assert.equal((await ruf('g=nah&x=28&y=0')).status, 400);
   // Mehr als 15 neue Ausschnitte je Minute werden nicht abgefragt
   let gebremst = 0;
   for (let y = 0; y < 10; y++) for (let x = 0; x < 2; x++) if ((await ruf(`g=nah&x=${x}&y=${y}`)).status === 429) gebremst++;
@@ -159,7 +160,7 @@ test('Nachbarländer: Züge ohne Österreich-Teil, ohne Busse, mit Verspätung',
   delete process.env.TRANSITOUS_AUS;
 });
 
-test('Nachbarländer: derselbe Zug aus drei Ländern erscheint einmal (Namen aus echten Daten)', async () => {
+test('Europa: derselbe Zug aus drei Ländern erscheint einmal (Namen aus echten Daten)', async () => {
   const { uebersetze, benenne } = await import('../lib/transitous.js');
   const n = (x) => { const b = benenne(x); return [b.n, b.nr]; };
   assert.deepEqual(['RB33 (59246)', 'IC 407 Chopin', 'Ex5 (rj 251)', 'TGV INOUI 5537', 'FlixTrain FLX10', 'IC1', 'InterCity 937', 'EIP 3512/3 Ex03', '210', 'rj 175', 'S4', 'БВ 6621'].map(n),

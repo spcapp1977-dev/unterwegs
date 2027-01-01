@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Unterwegs – Test mit Nachbarländern</title>
+<title>Unterwegs – Test mit Europa</title>
 <meta name="description" content="Live-Karte der Züge, Busse, Bims und U-Bahnen in Österreich.">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#17324d">
@@ -22,6 +22,9 @@
   </form>
   <div id="arten" role="group" aria-label="Verkehrsmittel"></div>
   <section id="tafel" hidden>
+    <label>Land
+      <select id="land"><option value="">Ganz Europa</option></select>
+    </label>
     <label>Betreiber
       <select id="betreiber"><option value="">Alle Betreiber</option></select>
     </label>
@@ -31,7 +34,7 @@
       <li><canvas data-probe="echt" width="56" height="56"></canvas> Berechnet aus Fahrplan und Echtzeitdaten, in Wien ersatzweise aus Abfahrtszeiten</li>
       <li><canvas data-probe="plan" width="56" height="56"></canvas> Berechnet nur aus dem Fahrplan</li>
     </ul>
-    <p class="hinweis">Testversion: Züge in den Nachbarländern kommen von Transitous, ohne GPS. Ziel und Betreiber erscheinen dort erst beim Antippen.</p>
+    <p class="hinweis">Testversion: Züge außerhalb Österreichs kommen von Transitous, ohne GPS. Ziel und Betreiber erscheinen dort erst beim Antippen.</p>
   </section>
 </header>
 

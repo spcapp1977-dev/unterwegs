@@ -2,12 +2,12 @@
 @font-face { font-family: Barlow; font-weight: 500; src: url(/fonts/barlow-semi-condensed-latin-500-normal.woff2) format("woff2"); font-display: swap; }
 @font-face { font-family: Barlow; font-weight: 600; src: url(/fonts/barlow-semi-condensed-latin-600-normal.woff2) format("woff2"); font-display: swap; }
 :root {
-  --flaeche: #fff; --text: #14202b; --leise: #566572; --rand: #d3dade; --land: #e6eaec; --tinte: #17324d; --auf-tinte: #fff;
+  --flaeche: #fff; --text: #14202b; --leise: #566572; --rand: #d3dade; --land: #e6eaec; --meer: #d2dee6; --tinte: #17324d; --auf-tinte: #fff;
   --gut: #1c7a4a; --spaet: #b3261e; --schatten: 0 1px 2px rgb(20 32 43 / .16), 0 4px 14px rgb(20 32 43 / .12);
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --flaeche: #1a242d; --text: #edf2f5; --leise: #a3b2bd; --rand: #35434f; --land: #10171d; --tinte: #cfe2f3; --auf-tinte: #10202e; --gut: #6fd09c; --spaet: #ff9a90; --schatten: 0 2px 12px rgb(0 0 0 / .5); color-scheme: dark; }
+  :root { --flaeche: #1a242d; --text: #edf2f5; --leise: #a3b2bd; --rand: #35434f; --land: #10171d; --meer: #0b1e2b; --tinte: #cfe2f3; --auf-tinte: #10202e; --gut: #6fd09c; --spaet: #ff9a90; --schatten: 0 2px 12px rgb(0 0 0 / .5); color-scheme: dark; }
   .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.85) saturate(.5); }
 }
 * { box-sizing: border-box; }
@@ -16,7 +16,7 @@ html, body { height: 100%; margin: 0; overflow: hidden; }
 body, button, input, select { font: 400 16px/1.35 Barlow, "Segoe UI", sans-serif; color: var(--text); }
 button { cursor: pointer; }
 :focus-visible { outline: 3px solid #ffc83d; outline-offset: 1px; }
-#karte { position: fixed; inset: 0; background: var(--land); }
+#karte { position: fixed; inset: 0; background: var(--meer); }
 #karte .fahrzeuge { position: absolute; inset: 0; z-index: 450; pointer-events: none; }
 .leaflet-tile-pane { filter: saturate(.55); }
 .leaflet-container .leaflet-control-attribution { font: 11px/1.4 Barlow, sans-serif; background: var(--flaeche); color: var(--leise); }
@@ -37,6 +37,7 @@ button { cursor: pointer; }
 #arten [aria-pressed=true] i { box-shadow: 0 0 0 2px var(--auf-tinte); }
 @media (min-width: 760px) { #arten { flex-wrap: wrap; overflow: visible; margin-inline: 0; padding-inline: 0; } }
 #tafel { background: var(--flaeche); border-radius: 10px; box-shadow: var(--schatten); padding: 14px; }
+#tafel label + label { margin-top: 12px; }
 #tafel label { display: block; font-weight: 500; }
 #tafel select { display: block; width: 100%; margin-top: 5px; padding: 10px; border: 1px solid var(--rand); border-radius: 7px; background: var(--flaeche); }
 #tafel .haken { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-top: 6px; font-weight: 400; }

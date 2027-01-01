@@ -102,7 +102,7 @@ export function wienerMonitor(netz, punkte, jetzt) {
   return { message: { messageCode: 1, value: 'OK' }, data: { monitors } };
 }
 
-// ---------- Nachbarländer (Transitous) ----------
+// ---------- Europa (Transitous) ----------
 const AUSLAND = [
   ['ICE', 'HIGHSPEED_RAIL', 60, [['Stuttgart Hbf', 48.784, 9.182], ['Augsburg Hbf', 48.365, 10.886], ['München Hbf', 48.14, 11.558]], [0, 70, 105]],
   ['RJX', 'HIGHSPEED_RAIL', 60, [['München Hbf', 48.14, 11.558], ['Salzburg Hbf', 47.813, 13.045], ['Wien Hbf', 48.185, 16.376], ['Budapest-Keleti', 47.5, 19.084]], [0, 90, 235, 395]],

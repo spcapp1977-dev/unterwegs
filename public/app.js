@@ -20,35 +20,53 @@ let code = new URLSearchParams(location.hash.slice(1)).get('code') || merke.lies
 if (location.hash.includes('code=')) { merke.setz('code', code); history.replaceState(null, '', location.pathname); }
 
 // ---------- Karte ----------
-const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxBounds: [[33, -12], [60, 38]] })
-  .fitBounds([[45.6, 8.2], [50.0, 18.4]]);
+const karte = L.map('karte', { zoomControl: false, minZoom: 4, maxZoom: 18, maxBounds: [[30, -32], [74, 52]] });
+{ // dort weitermachen, wo man zuletzt war, sonst Mitteleuropa
+  const [lat, lon, zoom] = (merke.lies('blick') || '').split(',').map(Number);
+  if (zoom) karte.setView([lat, lon], zoom); else karte.fitBounds([[42.5, -3], [55.5, 23]]);
+}
+karte.on('moveend', () => { const m = karte.getCenter(); merke.setz('blick', [m.lat.toFixed(4), m.lng.toFixed(4), karte.getZoom()].join()); });
 if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
 L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
   bounds: [[46.35, 9.4], [49.04, 17.2]], maxZoom: 18,
-  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, Ausland: Natural Earth, Züge in den Nachbarländern: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende, ohne Gewähr',
+  attribution: 'Karte: <a href="https://basemap.at">basemap.at</a>, Wien: <a href="https://data.wien.gv.at">Stadt Wien – data.wien.gv.at</a> (CC BY 4.0), Datenquelle: <a href="https://data.mobilitaetsverbuende.at">Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at</a>, Europakarte: Natural Earth, Züge außerhalb Österreichs: <a href="https://transitous.org/sources/">Transitous und seine Quellen</a>, © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>-Mitwirkende, ohne Gewähr',
 }).addTo(karte);
 karte.attributionControl.setPrefix(false);
-// ---------- Ausland, nur zu erahnen ----------
-// Grenzen, Bahnstrecken und Städte aus public/ausland.json, unter der Österreich-Karte
+// ---------- Gezeichnete Europakarte ----------
+// Land, Küsten, Grenzen, Bahnstrecken und Städte aus public/europa.json, unter der Österreich-Karte
 karte.createPane('ausland').style.cssText = 'z-index:150;pointer-events:none';
 const nacht = matchMedia('(prefers-color-scheme: dark)');
 let staedte = [];
-fetch('/ausland.json').then((r) => r.json()).then((d) => {
+let laender = []; // Umrisse für den Länderfilter
+fetch('/europa.json').then((r) => r.json()).then((d) => {
   const auspacken = (l) => {
     const p = [];
     for (let i = 0, a = 0, b = 0; i < l.length; i += 2) p.push([(a += l[i]) / 1000, (b += l[i + 1]) / 1000]);
     return p;
   };
   const art = { renderer: L.canvas({ pane: 'ausland', padding: 0.3 }), pane: 'ausland', interactive: false, smoothFactor: 1.5 };
+  const land = L.polygon(d.land.map((f) => f.map(auspacken)), { ...art, stroke: false, fillOpacity: 1 }).addTo(karte);
+  const kueste = L.polyline(d.kueste.map(auspacken), art).addTo(karte);
   const bahn = L.polyline(d.bahn.map(auspacken), art).addTo(karte);
   const grenzen = L.polyline(d.grenzen.map(auspacken), art).addTo(karte);
   const faerbe = () => {
+    land.setStyle({ fillColor: nacht.matches ? '#10171d' : '#e6eaec' });
+    kueste.setStyle({ color: nacht.matches ? '#3a4b57' : '#aebcc5', weight: 1 });
     bahn.setStyle({ color: nacht.matches ? '#2b3944' : '#c3cdd3', weight: 1 });
     grenzen.setStyle({ color: nacht.matches ? '#43545f' : '#a9b6be', weight: 1.4, dashArray: '6 4' });
   };
+  const ausduennen = () => { const nah = karte.getZoom() >= 6; bahn.setStyle({ weight: nah ? 1 : 0.6, opacity: nah ? 1 : 0.7 }); };
   faerbe();
+  ausduennen();
+  karte.on('zoomend', ausduennen);
   nacht.addEventListener('change', faerbe);
   staedte = d.staedte;
+  laender = d.laender.map(([name, ...ringe]) => {
+    const r = ringe.map(auspacken), p = r.flat();
+    return { name, r, s: Math.min(...p.map((q) => q[0])), n: Math.max(...p.map((q) => q[0])), w: Math.min(...p.map((q) => q[1])), o: Math.max(...p.map((q) => q[1])) };
+  });
+  $('land').append(...laender.map((l) => new Option(l.name, l.name)));
+  auswerten();
 }).catch(() => {}); // nur Zierde, die Karte geht auch ohne
 
 const flaeche = L.DomUtil.create('canvas', 'fahrzeuge', karte.getContainer());
@@ -84,7 +102,7 @@ async function lade(schluessel, pfad, werte, quelle) {
     const d = await hole(pfad, werte);
     const vorher = quellen.get(schluessel);
     if (d.orte) entpacke(d);
-    if (quelle === 'nachbarn') for (const f of d.v) { f.zeit = f.zt.map((z) => d.t + z * 1000); f.ab = d.t; }
+    if (quelle === 'europa') for (const f of d.v) { f.zeit = f.zt.map((z) => d.t + z * 1000); f.ab = d.t; }
     const v = new Map(d.v.map((f) => [f.id, vorbereitet(f, d, vorher)]));
     quellen.set(schluessel, { t: d.t, v, geholt: Date.now() });
     delete stoerung[quelle];
@@ -179,7 +197,7 @@ function aktualisiere() {
   const reif = (k, ms) => Date.now() - Math.max(quellen.get(k)?.geholt || 0, versucht.get(k) || 0) > ms;
   aktualisiereWien();
   aktualisierePlan();
-  aktualisiereNachbarn();
+  aktualisiereEuropa();
   // Ist die ÖBB gar nicht eingerichtet, genügt ab und zu ein neuer Versuch.
   const takt = stoerung.oebb === 'oebb-nicht-eingerichtet' ? 300_000 : 27_000;
   if (will('wb') && reif('wb', 9_500)) lade('wb', 'westbahn', {}, 'wb');
@@ -193,9 +211,9 @@ function aktualisiere() {
   }
 }
 
-// ---------- Züge in den Nachbarländern (Testversion) ----------
+// ---------- Züge in ganz Europa (Testversion) ----------
 // In Österreich gelten weiter die eigenen Quellen, der Server spart das Land deshalb aus.
-const NACHBARN = { west: 5.5, sued: 35, breite: 2.5, hoehe: 2, spalten: 7, zeilen: 10 }; // wie in lib/transitous.js
+const EUROPA = { west: -25, sued: 34, breite: 2.5, hoehe: 2, spalten: 28, zeilen: 19 }; // wie in lib/transitous.js
 const FELDER_MAX = 12; // mehr Felder auf einmal wären zu viele Abfragen
 const euInfo = new Map(); // Ziel und Betreiber, sobald eine Fahrt einmal geöffnet war
 let euPause = 0;
@@ -207,25 +225,25 @@ function euHalt(f) {
   [, f.h, f.hz, f.v] = s;
 }
 
-async function aktualisiereNachbarn() {
-  if (document.hidden || gesperrt || stoerung.nachbarn === 'nachbarn-aus' || Date.now() < euPause || laufend.has('nachbarn')) return;
+async function aktualisiereEuropa() {
+  if (document.hidden || gesperrt || stoerung.europa === 'europa-aus' || Date.now() < euPause || laufend.has('europa')) return;
   const faellig = (k) => Date.now() - (quellen.get(k)?.geholt || 0) > 92_000 && Date.now() - (versucht.get(k) || 0) > 25_000;
   const liste = [];
   if (['wb', 'rj', 'fern', 'nacht'].some(will)) liste.push(['eu/fern', { g: 'fern' }]);
-  const nah = euNah() ? felder(NACHBARN) : [];
+  const nah = euNah() ? felder(EUROPA) : [];
   if (nah.length <= FELDER_MAX) {
     const mitte = karte.getCenter();
-    const weit = ([x, y]) => Math.hypot(NACHBARN.west + (x + 0.5) * NACHBARN.breite - mitte.lng, NACHBARN.sued + (y + 0.5) * NACHBARN.hoehe - mitte.lat);
+    const weit = ([x, y]) => Math.hypot(EUROPA.west + (x + 0.5) * EUROPA.breite - mitte.lng, EUROPA.sued + (y + 0.5) * EUROPA.hoehe - mitte.lat);
     for (const [x, y] of nah.sort((a, b) => weit(a) - weit(b))) liste.push([`eu/${x}/${y}`, { g: 'nah', x, y }]);
   }
   const naechstes = liste.find(([k]) => faellig(k));
   if (!naechstes) return;
-  laufend.add('nachbarn');
+  laufend.add('europa');
   // Eine Abfrage nach der anderen
-  const ergebnis = await lade(naechstes[0], 'nachbarn', naechstes[1], 'nachbarn');
-  laufend.delete('nachbarn');
-  euPause = Date.now() + (ergebnis === 'warten' ? 10_000 : stoerung.nachbarn ? 30_000 : 0);
-  if (!euPause || Date.now() >= euPause) setTimeout(aktualisiereNachbarn, 200);
+  const ergebnis = await lade(naechstes[0], 'europa', naechstes[1], 'europa');
+  laufend.delete('europa');
+  euPause = Date.now() + (ergebnis === 'warten' ? 10_000 : stoerung.europa ? 30_000 : 0);
+  if (!euPause || Date.now() >= euPause) setTimeout(aktualisiereEuropa, 200);
 }
 
 /** Derselbe Zug kann aus zwei Quellen kommen: gleiche Nummer oder, ohne Nummer, gleiche Gattung am selben Ort. */
@@ -233,20 +251,20 @@ function euDoppelte(einmal) {
   const art = (k) => (k === 'rj' || k === 'wb' || k === 'nacht' ? 'fern' : k);
   const nummer = (f) => (f.eu ? f.nr : f.n.match(/\d+/)?.[0]);
   const gattung = (n) => n.match(/^[a-zäöü]+/i)?.[0].toUpperCase() || '';
-  const nach = new Map();
+  // Fernzüge mit Nummer findet der erste Korb, alles andere der zweite
+  const koerbe = new Map();
   const reihe = [...einmal.values()].filter((f) => BAHN.has(f.k)).sort((a, b) => Boolean(a.eu) - Boolean(b.eu));
   for (const f of reihe) {
-    const schluessel = art(f.k);
-    if (!nach.has(schluessel)) nach.set(schluessel, []);
-    const liste = nach.get(schluessel);
+    const fern = art(f.k) === 'fern', n = nummer(f);
+    const eigener = fern && n ? `nr${n}` : `${art(f.k)}|${gattung(f.n)}`;
     if (f.eu) {
-      const fern = schluessel === 'fern', n = nummer(f);
+      const liste = koerbe.get(eigener) || [];
       const gleich = liste.findIndex((g) => {
-        if (Math.abs(g.p[0] - f.p[0]) > 0.6 || Math.abs(g.p[1] - f.p[1]) > 0.9) return false;
-        const m = nummer(g), weit = karte.distance(g.p, f.p);
-        if (fern && n && m) return n === m && weit < 60_000;
+        if (Math.abs(g.p[0] - f.p[0]) > 0.6 || Math.abs(g.p[1] - f.p[1]) > 1.2) return false;
+        const weit = karte.distance(g.p, f.p);
+        if (fern && n) return weit < 60_000;
         if (g.eu && g.h !== f.h) return false; // zwei Züge derselben Linie
-        return gattung(g.n) === gattung(f.n) && (fern || f.n.replace(/\s/g, '') === g.n.replace(/\s/g, '')) && weit < (g.eu ? 1500 : 8000);
+        return (fern || f.n.replace(/\s/g, '') === g.n.replace(/\s/g, '')) && weit < (g.eu ? 1500 : 8000);
       });
       if (gleich >= 0) {
         const g = liste[gleich];
@@ -258,7 +276,8 @@ function euDoppelte(einmal) {
         liste.splice(gleich, 1);
       }
     }
-    liste.push(f);
+    // Heimische Züge liegen in beiden Körben, damit auch Züge ohne Nummer sie finden
+    for (const k of f.eu ? [eigener] : new Set([eigener, `${art(f.k)}|${gattung(f.n)}`])) { if (!koerbe.has(k)) koerbe.set(k, []); koerbe.get(k).push(f); }
   }
 }
 
@@ -399,6 +418,37 @@ const WIEN = [48.1, 16.17, 48.34, 16.6];
 const inWien = (p) => p[0] > WIEN[0] && p[0] < WIEN[2] && p[1] > WIEN[1] && p[1] < WIEN[3];
 
 // ---------- Filter ----------
+/** In welchem Land ist das Fahrzeug gerade? Neu gerechnet wird erst, wenn es sich gut einen Kilometer bewegt hat. */
+const landVon = new Map();
+function landDes(f) {
+  const [y, x] = f.p, alt = landVon.get(f.id);
+  if (alt && Math.abs(alt.y - y) < 0.01 && Math.abs(alt.x - x) < 0.015) return alt.name;
+  const drin = (l) => {
+    if (y < l.s || y > l.n || x < l.w || x > l.o) return false;
+    let innen = false;
+    for (const r of l.r) for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+      if (r[i][0] > y !== r[j][0] > y && x < ((r[j][1] - r[i][1]) * (y - r[i][0])) / (r[j][0] - r[i][0]) + r[i][1]) innen = !innen;
+    }
+    return innen;
+  };
+  // Die Umrisse sind vereinfacht: an der Küste zählt das nächste Land bis etwa 6 km, auf langen Brücken das, aus dem der Zug kommt
+  const naechstes = () => {
+    let bestes = '', weit = 0.055;
+    for (const l of laender) {
+      if (y < l.s - 0.1 || y > l.n + 0.1 || x < l.w - 0.1 || x > l.o + 0.1) continue;
+      for (const r of l.r) for (let i = 1; i < r.length; i++) {
+        const dy = r[i][0] - r[i - 1][0], dx = (r[i][1] - r[i - 1][1]) * 0.65, ay = y - r[i - 1][0], ax = (x - r[i - 1][1]) * 0.65;
+        const t = Math.max(0, Math.min(1, (ay * dy + ax * dx) / (dy * dy + dx * dx || 1)));
+        const d = Math.hypot(ay - t * dy, ax - t * dx);
+        if (d < weit) { weit = d; bestes = l.name; }
+      }
+    }
+    return bestes;
+  };
+  const name = laender.find(drin)?.name || naechstes() || alt?.name || '';
+  landVon.set(f.id, { y, x, name });
+  return name;
+}
 const gewaehlt = new Set((merke.lies('arten') || '').split(',').filter((k) => k in ARTEN));
 let sichtbar = [];
 let alle = [];
@@ -420,6 +470,16 @@ for (const [k, [name, ton]] of Object.entries(ARTEN)) {
   };
   $('arten').append(b);
 }
+$('land').onchange = () => {
+  const l = laender.find((x) => x.name === $('land').value);
+  // Norwegen samt Spitzbergen oder Frankreich samt Korsika: der größte Umriss bestimmt den Ausschnitt
+  if (l) {
+    const r = [...l.r].sort((a, b) => b.length - a.length)[0];
+    karte.fitBounds(L.latLngBounds(r), { paddingTopLeft: innerWidth < 760 ? [10, 120] : [440, 20], paddingBottomRight: [20, 50] });
+    if (innerWidth < 760) $('mehr').click(); // Feld zu, sonst verdeckt es das Land
+  }
+  auswerten();
+};
 $('text').oninput = $('betreiber').onchange = $('spaet').onchange = () => auswerten();
 $('mehr').onclick = () => {
   $('tafel').hidden = !$('tafel').hidden;
@@ -434,6 +494,7 @@ $('suche').onsubmit = (e) => {
   if (einer) waehle(einer);
 };
 
+const FERN = new Set(['wb', 'rj', 'fern', 'nacht']);
 const BAHN = new Set(['wb', 'rj', 'fern', 'nacht', 'regio', 's']);
 /** Kurswagen stehen im Fahrplan als eigene Züge. Gleiches Ziel, gleicher nächster Halt, gleiche Minute: ein Zug. */
 function kuppeln(liste) {
@@ -487,14 +548,18 @@ function auswerten() {
   const worte = $('text').value.toLowerCase().trim().split(/\s+/).filter(Boolean);
   const betreiber = $('betreiber').value;
   const spaet = $('spaet').checked;
-  const passt = alle.filter((f) => (!betreiber || f.b === betreiber) && (!spaet || f.v >= 5) && worte.every((w) => f.suche.includes(w)));
-  sichtbar = einPunkt(passt.filter((f) => will(f.k))).sort((a, b) => REIHUNG.indexOf(a.k) - REIHUNG.indexOf(b.k));
+  const land = laender.length ? $('land').value : '';
+  const passt = alle.filter((f) => (!land || landDes(f) === land) && (!betreiber || f.b === betreiber) && (!spaet || f.v >= 5) && worte.every((w) => f.suche.includes(w)));
+  // In der Übersicht nur Fernzüge, sonst wäre Österreich ein einziger Fleck
+  const weitblick = karte.getZoom() >= 6 || land || gewaehlt.size > 0 || worte.length > 0;
+  sichtbar = einPunkt(passt.filter((f) => will(f.k) && (weitblick || FERN.has(f.k)))).sort((a, b) => REIHUNG.indexOf(a.k) - REIHUNG.indexOf(b.k));
   for (const id of gezeigt.keys()) if (!einmal.has(id)) gezeigt.delete(id);
+  for (const id of landVon.keys()) if (!einmal.has(id)) landVon.delete(id);
 
   const zahl = {};
   for (const f of passt) zahl[f.k] = (zahl[f.k] || 0) + 1;
   for (const b of $('arten').children) b.querySelector('span').textContent = zahl[b.dataset.k] || '';
-  $('mehr').classList.toggle('an', Boolean(betreiber || spaet));
+  $('mehr').classList.toggle('an', Boolean(land || betreiber || spaet));
 
   const namen = [...new Set([...alle.map((f) => f.b), betreiber].filter(Boolean))].sort((a, b) => a.localeCompare(b, 'de'));
   if ($('betreiber').options.length - 1 !== namen.length || namen.some((n, i) => $('betreiber').options[i + 1].value !== n)) {
@@ -518,16 +583,16 @@ function meldung() {
   const teile = [];
   const lange = karte.getZoom() < NAH && ['u', 'bim', 'bus'].some(will);
   const ohneOebb = stoerung.oebb === 'oebb-nicht-eingerichtet';
-  if (sichtbar.length) teile.push(`${sichtbar.length} unterwegs`);
-  else if (quellen.size && !lange) teile.push('Nichts gefunden');
-  if (lange) teile.push(ohneOebb && !plaene.size ? 'Für U-Bahn, Bim und Bus auf Wien zoomen' : 'Busse, Bim und U-Bahn beim Hineinzoomen');
+  if (sichtbar.length) teile.push(`${sichtbar.length} unterwegs${$('land').value ? ` · ${$('land').value}` : ''}`);
+  else if (quellen.size && (!lange || $('land').value)) teile.push($('land').value ? `${$('land').value}: gerade keine Züge gefunden` : 'Nichts gefunden');
+  if (lange && ['', 'Österreich'].includes($('land').value)) teile.push(ohneOebb && !plaene.size ? 'Für U-Bahn, Bim und Bus auf Wien zoomen' : 'Busse, Bim und U-Bahn beim Hineinzoomen');
   if (!lange && oebbFehlt() && wienOffen) teile.push(`Wien lädt, noch ${wienOffen} ${wienOffen === 1 ? 'Teil' : 'Teile'}`);
   const planDa = plaene.size > 0;
   if (oebbFehlt() && planDa) teile.push('hohle Punkte: nur Fahrplan');
   else if (ohneOebb) teile.push(laufend.has('plan') ? 'Fahrplan lädt …' : 'Züge folgen nach Zusage der ÖBB');
   else if (stoerung.oebb) teile.push('ÖBB-Auskunft gerade nicht erreichbar');
-  if (stoerung.nachbarn && stoerung.nachbarn !== 'nachbarn-aus') teile.push('Nachbarländer gerade nicht erreichbar');
-  else if (!stoerung.nachbarn && euNah() && felder(NACHBARN).length > FELDER_MAX) teile.push('Regionalzüge der Nachbarländer beim Hineinzoomen');
+  if (stoerung.europa && stoerung.europa !== 'europa-aus') teile.push('Züge im Ausland gerade nicht erreichbar');
+  else if (!stoerung.europa && euNah() && felder(EUROPA).length > FELDER_MAX) teile.push('Regionalzüge beim Hineinzoomen');
   if (stoerung.wien && stoerung.wien !== 'wien-aus') teile.push('Wiener Linien gerade nicht erreichbar');
   if (stoerung.wb && stoerung.wb !== 'westbahn-aus') teile.push('Westbahn gerade nicht erreichbar');
   if (gesperrt) teile.length = 0;
@@ -576,7 +641,7 @@ function zeichne() {
   stift.fillStyle = nacht.matches ? '#5d707d' : '#8795a0';
   stift.font = '500 12px Barlow, sans-serif';
   for (const [n, lat, lon, einwohner] of staedte) {
-    if (einwohner < ({ 6: 300_000, 7: 120_000, 8: 50_000 }[zoom] ?? 0)) break;
+    if (einwohner < ({ 4: 1_500_000, 5: 700_000, 6: 300_000, 7: 120_000, 8: 50_000 }[zoom] ?? 0)) break;
     const { x, y } = karte.latLngToContainerPoint([lat, lon]);
     if (x < -60 || y < -10 || x > breite || y > hoehe + 10 || belegt.some(([a, b]) => Math.abs(a - x) < 74 && Math.abs(b - y) < 20)) continue;
     belegt.push([x, y]);
@@ -598,7 +663,7 @@ function zeichne() {
     if (Math.hypot(q.x - p.x, q.y - p.y) < 160) { p.x = q.x; p.y = q.y; } else { g.lat = o.lat; g.lon = o.lon; }
     if (p.x < -40 || p.y < -40 || p.x > breite + 40 || p.y > hoehe + 40) continue;
     const gross = ['wb', 'rj', 'fern', 'nacht'].includes(f.k);
-    const r = (zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
+    const r = (zoom < 6 ? (gross ? 2.8 : 2) : zoom < 8 ? (gross ? 4.5 : 3) : zoom < 11 ? (gross ? 6 : 4.5) : 6.5) + (offen?.id === f.id ? 2 : 0);
     stift.globalAlpha = blass(f); // der gewählte Weg soll lesbar bleiben
     zeichen(stift, f, p.x, p.y, o.kurs, r);
     treffer.push([p.x, p.y, f, r]);
@@ -690,6 +755,7 @@ function lage(v) {
 
 /** Erster Halt, dessen Abfahrt noch bevorsteht (Vergleich in Wiener Ortszeit). */
 function naechsterHalt(halte) {
+  if (halte[0]?.t) { const i = halte.findIndex((h) => h.t > Date.now()); return i < 0 ? halte.length : i; } // Ausland, eigene Zeitzonen
   const uhr = new Date().toLocaleTimeString('de-AT', { timeZone: 'Europe/Vienna', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
   const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3, 5);
   const i = halte.findIndex((h) => { let d = min(h.i || h.s) - min(uhr); if (d < -720) d += 1440; if (d > 720) d -= 1440; return d >= 0; });
@@ -783,8 +849,8 @@ async function waehle(f) {
   if (!fahrt) return;
   halte.append(el('p', 'leise', 'Halte werden geladen …'));
   try {
-    const d = await hole(f.eu ? 'nachbarn' : 'fahrt', { id: fahrt });
-    if (f.eu) euInfo.set(f.eu, { z: d.z, b: d.b });
+    const d = await hole(f.eu ? 'europa' : 'fahrt', { id: fahrt });
+    if (f.eu) euInfo.set(f.eu, { z: d.z, b: d.b, ortszeit: d.ortszeit });
     if (offen?.id !== f.id) return;
     weg = d;
     if (f.eu) { Object.assign(offen, euInfo.get(f.eu)); kopfzeile(); }
@@ -831,7 +897,7 @@ function kopfzeile() {
   if (f.h) p.append(`, nächster Halt ${f.h}${f.hz ? ` (geplant ${f.hz})` : ''}`);
   const art = f.plan ? 'Position nur aus dem Fahrplan berechnet' : f.zeit && !f.eu ? 'Position aus Abfahrtszeiten geschätzt' : f.gps ? 'GPS-Position' : f.v == null ? 'Position nur aus dem Fahrplan berechnet' : 'Position aus Fahrplan und Echtzeitdaten berechnet';
   const mit = [...new Set((f.zug || []).map((g) => g.n))].filter((n) => n !== f.n);
-  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, mit.length && `gekuppelt mit ${mit.join(', ')}`, art].filter(Boolean).join(' · '));
+  const klein = el('p', 'leise', [f.b, f.von && `ab ${f.von}`, mit.length && `gekuppelt mit ${mit.join(', ')}`, art, f.ortszeit && 'Zeiten in Ortszeit'].filter(Boolean).join(' · '));
   // Fokus auf dem Schließen-Knopf behalten, wenn sich der Kopf erneuert
   const fokus = document.activeElement?.classList.contains('zu');
   kopf.replaceChildren(oben, p, klein);
@@ -866,6 +932,7 @@ $('tor').addEventListener('close', () => {
 });
 
 karte.on('moveend', () => { aktualisiere(); meldung(); });
+karte.on('zoomend', auswerten);
 document.addEventListener('visibilitychange', aktualisiere);
 setInterval(aktualisiere, 2_000);
 setInterval(auswerten, 5_000);
