@@ -231,7 +231,7 @@ async function aktualisiereNachbarn() {
 /** Derselbe Zug kann aus zwei Quellen kommen: gleiche Nummer oder, ohne Nummer, gleiche Gattung am selben Ort. */
 function euDoppelte(einmal) {
   const art = (k) => (k === 'rj' || k === 'wb' || k === 'nacht' ? 'fern' : k);
-  const nummer = (n) => n.match(/\d+/)?.[0];
+  const nummer = (f) => (f.eu ? f.nr : f.n.match(/\d+/)?.[0]);
   const gattung = (n) => n.match(/^[a-zäöü]+/i)?.[0].toUpperCase() || '';
   const nach = new Map();
   const reihe = [...einmal.values()].filter((f) => BAHN.has(f.k)).sort((a, b) => Boolean(a.eu) - Boolean(b.eu));
@@ -240,19 +240,20 @@ function euDoppelte(einmal) {
     if (!nach.has(schluessel)) nach.set(schluessel, []);
     const liste = nach.get(schluessel);
     if (f.eu) {
-      const fern = schluessel === 'fern', n = nummer(f.n);
+      const fern = schluessel === 'fern', n = nummer(f);
       const gleich = liste.findIndex((g) => {
         if (Math.abs(g.p[0] - f.p[0]) > 0.6 || Math.abs(g.p[1] - f.p[1]) > 0.9) return false;
-        const m = nummer(g.n), weit = karte.distance(g.p, f.p);
+        const m = nummer(g), weit = karte.distance(g.p, f.p);
         if (fern && n && m) return n === m && weit < 60_000;
         if (g.eu && g.h !== f.h) return false; // zwei Züge derselben Linie
-        return gattung(g.n) === gattung(f.n) && (fern || n === m) && weit < (g.eu ? 1500 : 8000);
+        return gattung(g.n) === gattung(f.n) && (fern || f.n.replace(/\s/g, '') === g.n.replace(/\s/g, '')) && weit < (g.eu ? 1500 : 8000);
       });
       if (gleich >= 0) {
         const g = liste[gleich];
         // Echtzeit schlägt reinen Fahrplan, außer der andere ist gerade ausgewählt
         const besser = (f.v != null && g.v == null && !g.gps && g.id !== offen?.id) || f.id === offen?.id;
         if (!besser) { einmal.delete(f.id); continue; }
+        if (!g.eu) { f.n = g.n; f.k = g.k; }
         einmal.delete(g.id);
         liste.splice(gleich, 1);
       }

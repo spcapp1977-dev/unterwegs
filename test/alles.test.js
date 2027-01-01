@@ -158,3 +158,18 @@ test('Nachbarländer: Züge ohne Österreich-Teil, ohne Busse, mit Verspätung',
   assert.equal((await ruf('g=fern')).status, 503);
   delete process.env.TRANSITOUS_AUS;
 });
+
+test('Nachbarländer: derselbe Zug aus drei Ländern erscheint einmal (Namen aus echten Daten)', async () => {
+  const { uebersetze, benenne } = await import('../lib/transitous.js');
+  const n = (x) => { const b = benenne(x); return [b.n, b.nr]; };
+  assert.deepEqual(['RB33 (59246)', 'IC 407 Chopin', 'Ex5 (rj 251)', 'TGV INOUI 5537', 'FlixTrain FLX10', 'IC1', 'InterCity 937', 'EIP 3512/3 Ex03', '210', 'rj 175', 'S4', 'БВ 6621'].map(n),
+    [['RB33', '59246'], ['IC 407', '407'], ['RJ 251', '251'], ['TGV 5537', '5537'], ['FLX10', undefined], ['IC1', undefined], ['IC 937', '937'], ['EIP 3512', '3512'], ['Zug 210', '210'], ['RJ 175', '175'], ['S4', undefined], ['БВ 6621', '6621']]);
+  const t = Date.UTC(2027, 0, 1, 8, 38) / 1000;
+  const m = { name: 'München', lat: 48.14, lon: 11.558 }, s = { name: 'Salzburg', lat: 47.813, lon: 13.045 }, fr = { name: 'Freilassing', lat: 47.837, lon: 12.977 };
+  const zug = (id, name, mode, from, to, realTime, an = '2027-01-01T09:58:00Z') => ({ trips: [{ tripId: id, displayName: name }], mode, from, to, realTime, departure: '2027-01-01T08:28:00Z', arrival: an, scheduledDeparture: '2027-01-01T08:28:00Z', scheduledArrival: an, polyline: '' });
+  const v = uebersetze([
+    zug('20270101_09:28_at-Railway_1', 'RJX 63', 'HIGHSPEED_RAIL', m, fr, false, '2027-01-01T09:54:00Z'), zug('20270101_09:28_hu-mav_1', 'xpress 63', 'LONG_DISTANCE', m, s, true), zug('20270101_09:28_de-DELFI_1', 'IC 63', 'LONG_DISTANCE', m, s, true),
+    zug('20270101_09:28_de-DELFI_2', 'RB33 (1)', 'REGIONAL_RAIL', m, s, true), zug('20270101_09:28_de-DELFI_3', 'RB33 (2)', 'REGIONAL_RAIL', s, m, true), zug('20270101_09:28_at-Railway_2', 'RB 33', 'REGIONAL_RAIL', m, s, false),
+  ], t);
+  assert.deepEqual([...new Map(v.map((f) => [f.eu, f.n.replace(' ', '')])).values()].sort(), ['RB33', 'RB33', 'RJX63']);
+});
