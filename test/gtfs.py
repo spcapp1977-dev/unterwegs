@@ -56,4 +56,11 @@ if __name__ == "__main__":
         g = json.load(open(f"{aus}/{s}/stadt-5-1.json")); t4 = next(v for v in g["v"] if v[1] == "4")
         assert t4[0] == "bim" and 0 < t4[4][3] < 14 * 60, t4                 # fehlende Zwischenzeit ergänzt
         assert os.path.exists(f"{aus}/{s}/bus-5-1.json")
+        # Nennt der erste Teil ein anderes Ziel, entscheidet bei Fernzügen die Nummer
+        sys.path.insert(0, os.path.dirname(baue_py)); sys.dont_write_bytecode = True
+        import baue as b
+        teil = lambda n, z, von, nach, d: ("rj", n, "ÖBB", z, (von, nach), (0, d))
+        A, B, C = (47.0, 11.0, "A"), (47.5, 12.0, "B"), (48.0, 13.0, "C")
+        e = b.verbinde({teil("RJX 1", "X", A, B, 600): {0}, teil("RJX 1", "C", B, C, 600): {700}, teil("RJX 2", "C", B, C, 600): {700}})
+        assert sorted((k[1], k[3], k[5], tuple(v)) for k, v in e.items()) == [("RJX 1", "C", (0, 600, 700, 1300), (0,)), ("RJX 2", "C", (0, 600), (700,))], e
         print("Fahrplan-Test bestanden")

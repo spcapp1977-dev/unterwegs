@@ -307,14 +307,18 @@ def verbinde(muster):
     teile.sort(key=lambda x: (x[0], x[1][:4]))
     anfang = defaultdict(list)
     for i, (t, b) in enumerate(teile): anfang[(b[1], gleichname(b[3]))].append(i)
-    fort, vergeben = {}, set()
+    nummer = defaultdict(list)
     for i, (t, b) in enumerate(teile):
-        ende, da = b[4][-1], t + b[5][-1]
-        if gleichname(ende[2]) == gleichname(b[3]): continue  # schon am Ziel
-        for j in anfang[(b[1], gleichname(b[3]))]:
-            t2, b2 = teile[j]
-            if j != i and j not in vergeben and 0 <= t2 - da <= 3600 and meter(ende[:2], b2[4][0][:2]) < 2000:
-                fort[i] = j; vergeben.add(j); break
+        if b[0] in ("wb", "rj", "fern", "nacht"): nummer[b[1]].append(i)
+    fort, vergeben = {}, set()
+    for genau in (True, False):  # zuerst mit gleichem Ziel, dann bei Fernzügen allein nach der Zugnummer
+        for i, (t, b) in enumerate(teile):
+            ende, da = b[4][-1], t + b[5][-1]
+            if i in fort or gleichname(ende[2]) == gleichname(b[3]): continue  # schon am Ziel
+            for j in anfang[(b[1], gleichname(b[3]))] if genau else nummer[b[1]]:
+                t2, b2 = teile[j]
+                if j != i and j not in vergeben and 0 <= t2 - da <= 3600 and meter(ende[:2], b2[4][0][:2]) < 2000:
+                    fort[i] = j; vergeben.add(j); break
     for i, (t, b) in enumerate(teile):
         if i in vergeben: continue
         kette, j = [(t, b)], i
@@ -326,7 +330,7 @@ def verbinde(muster):
                 flach += [x + t2 - t for x in b2[5]]
             k, name, betreiber = max((x[1] for x in kette), key=lambda x: sum(bool(p[2]) for p in x[4]))[:3]
             # "TP" sind reine Übergabepunkte an der Grenze, dort steigt niemand ein
-            b = (k, name, betreiber, b[3], tuple(p[:2] + ("",) if p[2].startswith("TP ") else p for p in punkte), tuple(flach))
+            b = (k, name, betreiber, kette[-1][1][3], tuple(p[:2] + ("",) if p[2].startswith("TP ") else p for p in punkte), tuple(flach))
         neu[b].add(t)
     print(f"  {len(vergeben)} Teilfahrten mit ihrem Zug verbunden")
     return neu
