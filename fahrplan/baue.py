@@ -8,7 +8,7 @@ Ohne Zip-Dateien wird heruntergeladen; dafür braucht es MVO_BENUTZER und MVO_PA
 Ergebnis: ZIEL/index.json und ZIEL/<Beginn>/<Gruppe>.json. Eine Datei gilt für zwei
 Stunden ab <Beginn> (Unixzeit). Gleiche Fahrten stehen nur einmal da, mit allen Startzeiten.
 """
-import csv, datetime as dt, io, json, math, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
+import csv, datetime as dt, functools, io, json, math, os, re, sys, tempfile, time, urllib.error, urllib.parse, urllib.request, zipfile
 from collections import Counter, defaultdict
 from zoneinfo import ZoneInfo
 
@@ -158,6 +158,15 @@ def art(typ, name, betreiber):
 GRUPPE = dict(u="stadt", bim="stadt", bus="bus")
 
 
+BAHN = {"wb", "rj", "fern", "nacht", "regio", "s"}
+
+
+@functools.cache
+def netz():
+    from wege import Bahnnetz
+    return Bahnnetz()
+
+
 def meter(a, b):
     return math.hypot((a[0] - b[0]) * 111320, (a[1] - b[1]) * 75000)
 
@@ -180,9 +189,8 @@ def vereinfache(p, toleranz):
 
 
 def zwischenpunkte(form, halte, toleranz):
-    """Punkte der Strecke zwischen je zwei Halten. Leer, wenn die Form nicht zu den Halten passt."""
-    leer = [[] for _ in halte[1:]]
-    if not form or len(form) < 2: return leer
+    """Punkte der Strecke zwischen je zwei Halten. None, wenn es keine Form gibt oder sie nicht zu den Halten passt."""
+    if not form or len(form) < 2: return None
     # Lange Geraden unterteilen, damit jeder Halt einen nahen Punkt findet
     dicht = [form[0]]
     for a, b in zip(form, form[1:]):
@@ -195,7 +203,7 @@ def zwischenpunkte(form, halte, toleranz):
             d = meter(dicht[i], h)
             if d < bd: bester, bd = i, d
             elif bester is not None and bd < 60 and d > 800: break  # schon vorbei: Rundkurse nicht überspringen
-        if bester is None: return leer
+        if bester is None: return None
         stellen.append(bester); ab = bester
     return [vereinfache([halte[i], *dicht[a:b + 1], halte[i + 1]], toleranz)[1:-1] if b > a else []
             for i, (a, b) in enumerate(zip(stellen, stellen[1:]))]
@@ -264,7 +272,16 @@ def lies(pfad, tage, muster, gesehen, bericht):
             weg = wege.get((f.get("shape_id"), ids))
             if weg is None:
                 form = [(p[1], p[2]) for p in formen.get(f.get("shape_id"), [])]
-                weg = wege[(f.get("shape_id"), ids)] = zwischenpunkte(form, [orte[i][:2] for i in ids], 40 if GRUPPE.get(k) else 80)
+                stellen = [orte[i][:2] for i in ids]
+                weg = zwischenpunkte(form, stellen, 40 if GRUPPE.get(k) else 80)
+                if weg is None:
+                    weg = [[] for _ in stellen[1:]]
+                    if k in BAHN:
+                        # Ohne eingetragenen Verlauf, meist im Ausland: den Gleisen folgen
+                        for i, (p, q) in enumerate(zip(stellen, stellen[1:])):
+                            if meter(p, q) > 3000:
+                                weg[i] = [tuple(x) for x in netz().weg(p, q)]; zahl["gesucht"] += 1; zahl["gefunden"] += bool(weg[i])
+                wege[(f.get("shape_id"), ids)] = weg
             beginn = st[0][2]
             punkte, flach = [], []
             for i, x in enumerate(st):
@@ -302,7 +319,7 @@ def verbinde(muster):
     Gleicher Name, gleiches Ziel, Weiterfahrt am selben Ort binnen einer Stunde: ein Zug."""
     neu, teile = defaultdict(set), []
     for bund, starts in muster.items():
-        if bund[0] in ("wb", "rj", "fern", "nacht", "regio", "s"): teile += [(t, bund) for t in starts]
+        if bund[0] in BAHN: teile += [(t, bund) for t in starts]
         else: neu[bund] = starts
     teile.sort(key=lambda x: (x[0], x[1][:4]))
     anfang = defaultdict(list)

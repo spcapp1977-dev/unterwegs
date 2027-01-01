@@ -53,6 +53,10 @@ if __name__ == "__main__":
         # An der Grenze geteilter Zug ist wieder einer, auch wenn er noch im Ausland fährt
         ec = [v for v, _ in aktiv if v[0] == "fern"]
         assert ec and all([d["orte"][n][2] for n in v[4][::2] if len(d["orte"][n]) > 2] == ["München Hbf", "Salzburg Hbf", "Linz Hbf", "Wien Hbf"] and v[4][-1] == 260 * 60 for v in ec), ec
+        # Im Ausland ohne eingetragenen Verlauf: München - Salzburg führt über Rosenheim
+        weg = [d["orte"][n] for n in ec[0][4][::2]]
+        assert any(abs(p[0] - 47.85) < .03 and abs(p[1] - 12.12) < .04 for p in weg) and len(weg) > 15, weg
+        zeiten = ec[0][4][1::2]; assert zeiten == sorted(zeiten)
         g = json.load(open(f"{aus}/{s}/stadt-5-1.json")); t4 = next(v for v in g["v"] if v[1] == "4")
         assert t4[0] == "bim" and 0 < t4[4][3] < 14 * 60, t4                 # fehlende Zwischenzeit ergänzt
         assert os.path.exists(f"{aus}/{s}/bus-5-1.json")
