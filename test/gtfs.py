@@ -2,13 +2,14 @@
 import csv, datetime as dt, io, json, os, subprocess, sys, tempfile, time, zipfile
 from zoneinfo import ZoneInfo
 W = ZoneInfo("Europe/Vienna")
-STADT = {"wien": ("Wien Hbf", 48.185, 16.376), "stp": ("St. Pölten Hbf", 48.208, 15.624), "linz": ("Linz Hbf", 48.29, 14.291), "sbg": ("Salzburg Hbf", 47.813, 13.045),
+STADT = {"wien": ("Wien Hbf", 48.185, 16.376), "stp": ("St. Pölten Hbf", 48.208, 15.624), "linz": ("Linz Hbf", 48.29, 14.291), "sbg": ("Salzburg Hbf", 47.813, 13.045), "mue": ("München Hbf", 48.14, 11.558),
          "graz": ("Graz Hbf", 47.072, 15.416), "bruck": ("Bruck/Mur", 47.414, 15.279), "g1": ("Jakominiplatz", 47.067, 15.442), "g2": ("Hauptplatz", 47.071, 15.438), "g3": ("Andritz", 47.109, 15.423),
          "w1": ("Schottentor", 48.214, 16.361), "w2": ("Börse", 48.216, 16.366), "w3": ("Prater", 48.213, 16.4)}
 def zeit(m): return f"{m // 60:02d}:{m % 60:02d}:00"
 def baue(pfad, mitForm=True, nurZug=False):
     linien = [("rjx", "RJX", 101, "obb", ["wien", "stp", "linz", "sbg"], [0, 25, 78, 150], 60), ("s1", "S1", 109, "obb", ["bruck", "graz"], [0, 40], 30), ("wb", "WB", 102, "wb", ["wien", "linz", "sbg"], [0, 80, 155], 60),
-              ("t4", "4", 900, "gl", ["g1", "g2", "g3"], [0, None, 14], 10), ("b1", "1", 0, "wl", ["w1", "w2", "w3"], [0, 3, 12], 7), ("pb", "311", 700, "pb", ["bruck", "g3"], [0, 55], 30)]
+              ("t4", "4", 900, "gl", ["g1", "g2", "g3"], [0, None, 14], 10), ("b1", "1", 0, "wl", ["w1", "w2", "w3"], [0, 3, 12], 7), ("pb", "311", 700, "pb", ["bruck", "g3"], [0, 55], 30),
+              ("ec1", "EC", 102, "obb", ["mue", "sbg"], [0, 100], 120, "Wien Hauptbahnhof"), ("ec2", "EC", 102, "obb", ["sbg", "linz", "wien"], [112, 180, 260], 120)]
     if nurZug: linien = linien[:2]
     t = {"agency.txt": [["agency_id", "agency_name"], ["obb", "ÖBB-Personenverkehr AG"], ["wb", "WESTbahn Management GmbH"], ["gl", "Holding Graz Linien"], ["wl", "Wiener Linien GmbH & Co KG"], ["pb", "Österreichische Postbus Aktiengesellschaft"]],
          "stops.txt": [["stop_id", "stop_name", "stop_lat", "stop_lon"], *[[k, *v] for k, v in STADT.items()]],
@@ -19,10 +20,10 @@ def baue(pfad, mitForm=True, nurZug=False):
     if mitForm:
         # Strecke mit Bogen nach Norden zwischen Linz und Salzburg
         for i, p in enumerate([STADT["wien"][1:], STADT["stp"][1:], (48.12, 14.87), STADT["linz"][1:], (48.16, 14.03), (48.0, 13.66), STADT["sbg"][1:]]): t["shapes.txt"].append(["west", *p, i])
-    for id, _, _, _, st, off, takt in linien:
+    for id, _, _, _, st, off, takt, *nach in linien:
         for nr, ab in enumerate(range(0, 24 * 60, takt)):
             trip = f"{id}{ab}"
-            t["trips.txt"].append([id, "t", trip, STADT[st[-1]][0], str(60 + nr) if id in ("rjx", "wb") else "", "west" if id in ("rjx", "wb") and mitForm else ""])
+            t["trips.txt"].append([id, "t", trip, nach[0] if nach else STADT[st[-1]][0], str(60 + nr) if id in ("rjx", "wb", "ec1", "ec2") else "", "west" if id in ("rjx", "wb") and mitForm else ""])
             for i, (s, o) in enumerate(zip(st, off)): t["stop_times.txt"].append([trip, "" if o is None else zeit(ab + o), "" if o is None else zeit(ab + o + (2 if 0 < i < len(st) - 1 else 0)), s, i])
     with zipfile.ZipFile(pfad, "w") as z:
         for n, zeilen in t.items():
@@ -49,6 +50,9 @@ if __name__ == "__main__":
         zeiten = rj[0][4][1::2]; assert zeiten == sorted(zeiten)
         # Abfahrt genau zur vollen Stunde Wiener Zeit
         assert all((s + st) % 3600 == 0 for v, st in aktiv if v[0] == "rj")
+        # An der Grenze geteilter Zug ist wieder einer, auch wenn er noch im Ausland fährt
+        ec = [v for v, _ in aktiv if v[0] == "fern"]
+        assert ec and all([d["orte"][n][2] for n in v[4][::2] if len(d["orte"][n]) > 2] == ["München Hbf", "Salzburg Hbf", "Linz Hbf", "Wien Hbf"] and v[4][-1] == 260 * 60 for v in ec), ec
         g = json.load(open(f"{aus}/{s}/stadt-5-1.json")); t4 = next(v for v in g["v"] if v[1] == "4")
         assert t4[0] == "bim" and 0 < t4[4][3] < 14 * 60, t4                 # fehlende Zwischenzeit ergänzt
         assert os.path.exists(f"{aus}/{s}/bus-5-1.json")

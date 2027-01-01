@@ -293,6 +293,45 @@ def lies(pfad, tage, muster, gesehen, bericht):
                                        for f in list(fahrten.values())[::max(1, len(fahrten) // 12)][:12] for r in [linien[f["route_id"]]]]))
 
 
+def gleichname(n):
+    return re.sub(r"[^a-zäöüß]", "", re.sub(r"hauptbahnhof|hbf|bahnhof|\bhlavn[ií]\b|hl\.\s?n\.", "", n.lower()))
+
+
+def verbinde(muster):
+    """Durchgehende Züge stehen oft in Teilen im Fahrplan, getrennt an der Grenze oder wo die Fahrtrichtung wechselt.
+    Gleicher Name, gleiches Ziel, Weiterfahrt am selben Ort binnen einer Stunde: ein Zug."""
+    neu, teile = defaultdict(set), []
+    for bund, starts in muster.items():
+        if bund[0] in ("wb", "rj", "fern", "nacht", "regio", "s"): teile += [(t, bund) for t in starts]
+        else: neu[bund] = starts
+    teile.sort(key=lambda x: (x[0], x[1][:4]))
+    anfang = defaultdict(list)
+    for i, (t, b) in enumerate(teile): anfang[(b[1], gleichname(b[3]))].append(i)
+    fort, vergeben = {}, set()
+    for i, (t, b) in enumerate(teile):
+        ende, da = b[4][-1], t + b[5][-1]
+        if gleichname(ende[2]) == gleichname(b[3]): continue  # schon am Ziel
+        for j in anfang[(b[1], gleichname(b[3]))]:
+            t2, b2 = teile[j]
+            if j != i and j not in vergeben and 0 <= t2 - da <= 3600 and meter(ende[:2], b2[4][0][:2]) < 2000:
+                fort[i] = j; vergeben.add(j); break
+    for i, (t, b) in enumerate(teile):
+        if i in vergeben: continue
+        kette, j = [(t, b)], i
+        while j in fort: j = fort[j]; kette.append(teile[j])
+        if len(kette) > 1:
+            punkte, flach = list(b[4]), list(b[5])
+            for t2, b2 in kette[1:]:
+                punkte += [b2[4][0][:2] + ("",), *b2[4][1:]]
+                flach += [x + t2 - t for x in b2[5]]
+            k, name, betreiber = max((x[1] for x in kette), key=lambda x: sum(bool(p[2]) for p in x[4]))[:3]
+            # "TP" sind reine Übergabepunkte an der Grenze, dort steigt niemand ein
+            b = (k, name, betreiber, b[3], tuple(p[:2] + ("",) if p[2].startswith("TP ") else p for p in punkte), tuple(flach))
+        neu[b].add(t)
+    print(f"  {len(vergeben)} Teilfahrten mit ihrem Zug verbunden")
+    return neu
+
+
 def felder(punkte):
     r = RASTER
     return {(x, y) for p in punkte for x, y in [(int((p[1] - r["west"]) // r["breite"]), int((p[0] - r["sued"]) // r["hoehe"]))]
@@ -353,6 +392,7 @@ def main():
         sys.exit(f"Nur {len(dateien)} von {len(alt['datensaetze'])} Datensätzen geladen, der bisherige Stand bleibt.")
     if not muster: sys.exit("Keine Fahrten gefunden, die alten Dateien bleiben bestehen.")
     os.makedirs(ziel, exist_ok=True)
+    muster = verbinde(muster)
     schreibe(ziel, muster, jetzt, bericht)
 
 
