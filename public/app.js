@@ -20,7 +20,7 @@ let code = new URLSearchParams(location.hash.slice(1)).get('code') || merke.lies
 if (location.hash.includes('code=')) { merke.setz('code', code); history.replaceState(null, '', location.pathname); }
 
 // ---------- Karte ----------
-const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxBounds: [[44.8, 6.5], [50.6, 20.2]] })
+const karte = L.map('karte', { zoomControl: false, minZoom: 6, maxZoom: 18, maxBounds: [[33, -12], [60, 38]] })
   .fitBounds([[46.4, 9.6], [49.0, 17.1]]);
 if (matchMedia('(pointer: fine) and (min-width: 760px)').matches) L.control.zoom({ position: 'topright' }).addTo(karte);
 L.tileLayer('https://mapsneu.wien.gv.at/basemap/bmapgrau/normal/google3857/{z}/{y}/{x}.png', {
@@ -637,6 +637,24 @@ function zumNaechsten(liste) {
   if (li) liste.scrollTop = li.offsetTop - liste.offsetTop - 44;
 }
 
+/** Schiebt die Karte nur so weit, dass die Strecke (oder wenigstens das Fahrzeug) neben dem Infofeld zu sehen ist. */
+function insBild() {
+  const blatt = $('blatt').getBoundingClientRect(), schmal = innerWidth < 760;
+  const frei = { l: schmal ? 24 : blatt.right + 24, r: innerWidth - 60, o: schmal ? $('kopf').getBoundingClientRect().bottom + 16 : 24, u: (schmal ? blatt.top : innerHeight) - 30 };
+  const o = ort(offen, Date.now());
+  const hier = karte.latLngToContainerPoint([o.lat, o.lon]);
+  const rahmen = (p) => ({ l: Math.min(...p.map((q) => q.x)), r: Math.max(...p.map((q) => q.x)), o: Math.min(...p.map((q) => q.y)), u: Math.max(...p.map((q) => q.y)) });
+  const ganz = rahmen([hier, ...[...gefahren.getLatLngs(), ...route.getLatLngs()].map((p) => karte.latLngToContainerPoint(p))]);
+  const nur = rahmen([hier]);
+  // Je Richtung: passt die ganze Strecke hinein, zählt sie, sonst das Fahrzeug
+  const schub = (a, b) => {
+    const k = ganz[b] - ganz[a] <= frei[b] - frei[a] ? ganz : nur;
+    return k[a] < frei[a] ? k[a] - frei[a] : k[b] > frei[b] ? k[b] - frei[b] : 0;
+  };
+  const x = Math.round(schub('l', 'r')), y = Math.round(schub('o', 'u'));
+  if (x || y) karte.panBy([x, y]);
+}
+
 async function waehle(f) {
   offen = f;
   keinWeg();
@@ -647,13 +665,9 @@ async function waehle(f) {
   b.hidden = false;
   b.scrollTop = 0;
   kopfzeile();
-  // Fahrzeug in den freien Teil der Karte holen, falls das Blatt es verdeckt
-  if (innerWidth < 760) {
-    const o = ort(f, Date.now()), y = karte.latLngToContainerPoint([o.lat, o.lon]).y;
-    if (y > innerHeight * 0.44) karte.panBy([0, y - innerHeight * 0.32]);
-  }
-  if (f.zeit || (f.nachPlan && !f.fahrt)) { zeigeWienerHalte(f.zeit ? f : f.nachPlan, halte); zumNaechsten(halte); return; }
+  if (f.zeit || (f.nachPlan && !f.fahrt)) { zeigeWienerHalte(f.zeit ? f : f.nachPlan, halte); zumNaechsten(halte); insBild(); return; }
   const fahrt = f.gps ? f.fahrt : f.id;
+  insBild();
   if (!fahrt) return;
   halte.append(el('p', 'leise', 'Halte werden geladen …'));
   try {
@@ -664,6 +678,7 @@ async function waehle(f) {
     const weiter = naechsterHalt(d.halte);
     halte.replaceChildren(halteliste(d.halte.map((h, i) => ({ ...h, t: h.s, vorbei: i < weiter }))));
     zumNaechsten(halte);
+    insBild();
   } catch {
     if (offen?.id === f.id) halte.replaceChildren(el('p', 'leise', 'Die Halte sind gerade nicht abrufbar.'));
   }
