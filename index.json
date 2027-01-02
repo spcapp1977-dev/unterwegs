@@ -1,0 +1,968 @@
+{
+ "erzeugt": 1798874273,
+ "dauer": 7200,
+ "abschnitte": [
+  1798869600,
+  1798876800,
+  1798884000,
+  1798891200,
+  1798898400,
+  1798905600,
+  1798912800,
+  1798920000,
+  1798927200,
+  1798934400,
+  1798941600,
+  1798948800,
+  1798956000,
+  1798963200,
+  1798970400,
+  1798977600,
+  1798984800,
+  1798992000,
+  1798999200,
+  1799006400,
+  1799013600,
+  1799020800,
+  1799028000,
+  1799035200,
+  1799042400
+ ],
+ "dateien": 651,
+ "megabyte": 126.6,
+ "groesste": [
+  [
+   1775,
+   "1799042400/zug"
+  ],
+  [
+   1641,
+   "1798869600/zug"
+  ],
+  [
+   1625,
+   "1798999200/zug"
+  ],
+  [
+   1600,
+   "1798876800/zug"
+  ],
+  [
+   1594,
+   "1798912800/zug"
+  ]
+ ],
+ "quelle": "Mobilitätsverbünde Österreich OG – data.mobilitaetsverbuende.at",
+ "datensaetze": [
+  {
+   "fahrten": {
+    "s": 10777,
+    "gesucht": 1623,
+    "gefunden": 1564,
+    "regio": 10333,
+    "wb": 372,
+    "rj": 1149,
+    "fern": 2044,
+    "nacht": 409,
+    "bus": 989
+   },
+   "formen": 3690,
+   "arten": {
+    "2": 283,
+    "3": 54
+   },
+   "beispiele": [
+    [
+     "A10-1",
+     "Salzburg - Villach - Klagenfurt",
+     "2",
+     "RJ 758",
+     "Villach Hauptbahnhof"
+    ],
+    [
+     "A14",
+     "Wien - Salzburg - Kufstein - Innsbruck -",
+     "2",
+     "IR 811",
+     "Salzburg Hauptbahnhof"
+    ],
+    [
+     "S1",
+     "St. Gallen - Lindau-Bregenz-Schruns",
+     "2",
+     "S 5670",
+     "Bregenz Hafen Bahnhof"
+    ],
+    [
+     "S2",
+     "Wiener Neustadt -Mödling-Wolkersdorf-Mis",
+     "2",
+     "S 23665",
+     "Wien Praterstern"
+    ],
+    [
+     "S40",
+     "Franz-Josefs-Bf-Tulln Stadt-St. Pölten",
+     "2",
+     "S 21027",
+     "Wien Franz-Josefs-Bahnhof"
+    ],
+    [
+     "S5",
+     "Jesenice- Faak - Villach",
+     "2",
+     "S 4901",
+     "Rosenbach Bahnhst"
+    ],
+    [
+     "CAT",
+     "CAT",
+     "3",
+     "",
+     "Flughafen Wien Busterminal"
+    ],
+    [
+     "REX64",
+     "Wien - Bruck/Mur - Klagenfurt - Villach ",
+     "2",
+     "REX 2666",
+     "Wien Hauptbahnhof"
+    ],
+    [
+     "REX2",
+     "Wien - Salzburg - Kufstein - Innsbruck -",
+     "2",
+     "REX 5336",
+     "Innsbruck Hauptbahnhof"
+    ],
+    [
+     "R2",
+     "Linz - Selzthal - Graz",
+     "2",
+     "R 5088",
+     "Freilassing"
+    ],
+    [
+     "R53",
+     "Wien - Salzburg - Kufstein - Innsbruck -",
+     "2",
+     "R 9711",
+     "Amstetten Bahnhof"
+    ],
+    [
+     "R97",
+     "?????????????????????????????? - ???????",
+     "2",
+     "R 6547",
+     "Gutenstein Bahnhof"
+    ]
+   ],
+   "name": "Railway Timetable Data (GTFS) - Current Reference Data"
+  },
+  {
+   "fahrten": {
+    "regio": 150,
+    "bim": 28224,
+    "u": 9142,
+    "bus": 91390
+   },
+   "formen": 3925,
+   "arten": {
+    "3": 809,
+    "2": 5,
+    "0": 30,
+    "1": 5,
+    "715": 57
+   },
+   "beispiele": [
+    [
+     "101",
+     "Gmünd - St. Pölten",
+     "3",
+     "",
+     "St. Pölten Hauptbahnhof"
+    ],
+    [
+     "260",
+     "Wien Siebenhirten - Brunn am Gebirge - H",
+     "3",
+     "",
+     "Wien Siebenhirten"
+    ],
+    [
+     "18",
+     "Burggasse/Stadthalle - Stadion",
+     "0",
+     "",
+     "Wien Stadion"
+    ],
+    [
+     "43",
+     "Schottentor - Neuwaldegg",
+     "0",
+     "",
+     "Wien Neuwaldegg"
+    ],
+    [
+     "36B",
+     "Jedlesee, Bellgasse - Leopoldau",
+     "3",
+     "",
+     "Wien Leopoldau"
+    ],
+    [
+     "U3",
+     "Ottakring - Simmering",
+     "1",
+     "",
+     "Wien Simmering"
+    ],
+    [
+     "10A",
+     "Heiligenstadt - Niederhofstraße",
+     "3",
+     "",
+     "Wien Heiligenstadt"
+    ],
+    [
+     "28A",
+     "Leopoldauer Platz  - Breitenlee Schule",
+     "3",
+     "",
+     "Wien Breitenlee Schule"
+    ],
+    [
+     "46A",
+     "Ottakring - Wilhelminenberg",
+     "3",
+     "",
+     "Wien Wilhelminenberg"
+    ],
+    [
+     "66A",
+     "Reumannplatz - Liesing",
+     "3",
+     "",
+     "Wien Reumannplatz"
+    ],
+    [
+     "88A",
+     "Seestadt - Eßling, Stadtgrenze",
+     "3",
+     "",
+     "Wien Seestadt"
+    ],
+    [
+     "451",
+     "Wien Hütteldorf - Purkersdorf - Gablitz ",
+     "3",
+     "",
+     "Wien Hütteldorf S+U"
+    ]
+   ],
+   "name": "Timetable Data PTA Eastern Region Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 25303,
+    "bim": 4213,
+    "regio": 122,
+    "s": 561,
+    "seil": 89332
+   },
+   "formen": 1899,
+   "arten": {
+    "0": 13,
+    "3": 458,
+    "715": 5,
+    "7": 37,
+    "4": 4,
+    "2": 11
+   },
+   "beispiele": [
+    [
+     "1",
+     "Graz Eggenberg/UKH - Graz Hilmteich/Bota",
+     "0",
+     "",
+     "Steyrergasse"
+    ],
+    [
+     "52Z",
+     "Graz Hauptbahnhof - Graz Zentralfriedhof",
+     "3",
+     "",
+     "Zentralfriedhof"
+    ],
+    [
+     "4",
+     "Graz Reininghaus - Graz Liebenau Murpark",
+     "0",
+     "",
+     "Liebenau"
+    ],
+    [
+     "511",
+     "Graz - Raaba - Hausmannstätten - Vasolds",
+     "3",
+     "",
+     "Vasoldsberg Gemeindestraße/Grazstraße"
+    ],
+    [
+     "HO1",
+     "Haus im Ennstal | Höfi Express I (Winter",
+     "7",
+     "SB 530",
+     "Abwärts"
+    ],
+    [
+     "RM1",
+     "Schladming | Rohrmoos I (Winterbetrieb)",
+     "7",
+     "SB 465",
+     "Aufwärts"
+    ],
+    [
+     "RE1",
+     "Pichl bei Schladming | Reiteralmbahn I (",
+     "7",
+     "SB 116",
+     "Abwärts"
+    ],
+    [
+     "HGB",
+     "Rohrmoos | Hochwurzen Gipfelbahn (Winter",
+     "7",
+     "SB 331",
+     "Aufwärts"
+    ],
+    [
+     "RPJ",
+     "Reiteralm Preunegg Jet | Seilbahn (Winte",
+     "7",
+     "SB 451",
+     "Aufwärts"
+    ],
+    [
+     "HKB",
+     "Haus im Ennstal | Kaibling 8er-Gondelbah",
+     "7",
+     "SB 530",
+     "Abwärts"
+    ],
+    [
+     "681",
+     "Graz - Unterpremstätten - Wundschuh (GSW",
+     "3",
+     "",
+     "Graz Österreichische Gesundheitskasse"
+    ],
+    [
+     "82",
+     "Graz St.Leonhard/Klinikum Mitte - Stifti",
+     "3",
+     "",
+     "Stifting"
+    ]
+   ],
+   "name": "Timetable Data PTA Styria Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 12473
+   },
+   "formen": 1355,
+   "arten": {
+    "3": 224,
+    "715": 45
+   },
+   "beispiele": [
+    [
+     "1",
+     "Kreuzbergl - Heiligengeistplatz - AMS - ",
+     "3",
+     "",
+     "Kreuzbergl"
+    ],
+    [
+     "130",
+     "130",
+     "3",
+     "",
+     "Oberdorf b.Rennweg West"
+    ],
+    [
+     "Skibus A",
+     "Skibus A",
+     "3",
+     "",
+     "Brunnach Biosphärenparkbahn"
+    ],
+    [
+     "1",
+     "Villach Urlakenstraße - Villach KTS/SKA",
+     "3",
+     "",
+     "Villach Urlakenstraße"
+    ],
+    [
+     "7",
+     "Villach Vassacher See (Treffner Straße) ",
+     "3",
+     "",
+     "Villach Siemensstraße/Infineon"
+    ],
+    [
+     "5B",
+     "Villach Hauptbahnhof - Villach Tiroler S",
+     "3",
+     "",
+     "Villach Hauptbahnhof"
+    ],
+    [
+     "41",
+     "41",
+     "3",
+     "",
+     "Leiten b.Feldkirchen Tauernstraße"
+    ],
+    [
+     "B",
+     "Viktring - Neugasse- Heiligengeistplatz ",
+     "3",
+     "",
+     "Welzenegg"
+    ],
+    [
+     "5",
+     "Pädagogische Hochschule - Baumbachplatz ",
+     "3",
+     "",
+     "Päd. Hochschule"
+    ],
+    [
+     "6",
+     "Harbach - Hauptbahnhof - Schulzentrum - ",
+     "3",
+     "",
+     "Harbach Diakonie"
+    ],
+    [
+     "7",
+     "Heiligengeistplatz - Fischl - Ebenthal S",
+     "3",
+     "",
+     "Heiligengeistplatz"
+    ],
+    [
+     "823",
+     "823",
+     "3",
+     "",
+     "St.Paul im Lavanttal Bahnhof"
+    ]
+   ],
+   "name": "Timetable Data PTA Carinthia Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 10844,
+    "regio": 913,
+    "s": 206
+   },
+   "formen": 1956,
+   "arten": {
+    "3": 367,
+    "2": 5
+   },
+   "beispiele": [
+    [
+     "1",
+     "Bahnhof - Münichholz Stadtverkehr Steyr ",
+     "3",
+     "",
+     "Münichholz"
+    ],
+    [
+     "2",
+     "Flemingstraße - Vogelweiderplatz - K.-J.",
+     "3",
+     "",
+     "Wels Machstraße"
+    ],
+    [
+     "72",
+     "K.-J.-Platz - Gartenstraße - Kreßstraße ",
+     "3",
+     "",
+     "Wels Kaiser-Josef-Platz (Busterminal)"
+    ],
+    [
+     "520",
+     "Gmunden - Ohlsdorf - Steyrermühl - Rüsto",
+     "3",
+     "",
+     "Gmunden Abzw Bahnhof"
+    ],
+    [
+     "712",
+     "Vöcklabruck - Thomasroith - Wolfsegg - A",
+     "3",
+     "",
+     "Altenhof am Hausruck Feuerwehr"
+    ],
+    [
+     "312",
+     "Linz - Gallneukirchen - Unterweitersdorf",
+     "3",
+     "",
+     "Freistadt Böhmertor (Froschau)"
+    ],
+    [
+     "850",
+     "Ried i.I. - Neuhofen - Lohnsburg - Waldz",
+     "3",
+     "",
+     "Ried im Innkreis Bahnhof"
+    ],
+    [
+     "270",
+     "Linz - Zwettl/Rodl - Bad Leonfelden - Vo",
+     "3",
+     "",
+     "Linz/Donau Hauptbahnhof"
+    ],
+    [
+     "600",
+     "Linz - Unionkreuzung - PlusCity - Hörsch",
+     "3",
+     "",
+     "Pasching b.Linz Plus-City (Nord)"
+    ],
+    [
+     "209",
+     "Linz voestalpine - Feldkirchen/D. - Hart",
+     "3",
+     "",
+     "Linz/Donau voestalpine/Busterminal"
+    ],
+    [
+     "893",
+     "CITYBUS BRAUNAU Stadtplatz - Ranshofen -",
+     "3",
+     "",
+     "Braunau/Inn Stadtplatz"
+    ],
+    [
+     "729",
+     "Attnang-Puchheim Bf - Wiener Straße OST ",
+     "3",
+     "",
+     "Attnang-Puchheim Bahnhof (Busterminal)"
+    ]
+   ],
+   "name": "Timetable Data PTA Upper Austria Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 30191,
+    "bim": 2282,
+    "seil": 374,
+    "regio": 216,
+    "u": 164,
+    "schiff": 24
+   },
+   "formen": 1992,
+   "arten": {
+    "0": 6,
+    "3": 409,
+    "715": 6,
+    "1": 1,
+    "2": 2,
+    "4": 3,
+    "7": 1
+   },
+   "beispiele": [
+    [
+     "1",
+     "Bergisel - Mühlauer Brücke",
+     "0",
+     "",
+     "Innsbruck Mühlauer Brücke"
+    ],
+    [
+     "2a",
+     "Neustift i. St. - Fulpmes - Schlick 2000",
+     "3",
+     "",
+     "Neustift i. St. Stackler"
+    ],
+    [
+     "J",
+     "Patscherkofel - Nordkette",
+     "3",
+     "",
+     "Innsbruck Nordkette"
+    ],
+    [
+     "FX",
+     "Hauptbahnhof - Flughafen",
+     "3",
+     "",
+     "Innsbruck Hauptbahnhof"
+    ],
+    [
+     "R",
+     "DEZ Süd - Rehgasse",
+     "3",
+     "",
+     "Innsbruck DEZ Süd"
+    ],
+    [
+     "4036",
+     "Kufstein - Ebbs - Niederndorf - Erl",
+     "3",
+     "",
+     "Erl Dorf"
+    ],
+    [
+     "4196",
+     "Imst - Ötztal Bhf - Haiming - Silz - Möt",
+     "3",
+     "",
+     "Kühtai Busterminal"
+    ],
+    [
+     "501",
+     "Innsbruck - Rum - Thaur - Absam - Hall i",
+     "3",
+     "",
+     "Hall in Tirol Kurhaus"
+    ],
+    [
+     "574",
+     "Steinach a. Br. - Trins - Gschnitz",
+     "3",
+     "",
+     "Steinach a. Br. Bahnhof"
+    ],
+    [
+     "Gelb",
+     "Gelb",
+     "3",
+     "",
+     "Gerlos Gmünd Hotel Kröller"
+    ],
+    [
+     "W",
+     "Marktplatz - Alpenzoo",
+     "3",
+     "",
+     "Innsbruck Alpenzoo"
+    ],
+    [
+     "60",
+     "Skibus: Obergurgl - Sölden",
+     "3",
+     "",
+     "Obergurgl Zentrum"
+    ]
+   ],
+   "name": "Timetable Data Verkehrsverbund Tirol Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 22661
+   },
+   "formen": 922,
+   "arten": {
+    "3": 243
+   },
+   "beispiele": [
+    [
+     "101",
+     "Bahnhof-Am Tannenbach-Pfänderbahn-Bahnho",
+     "3",
+     "",
+     "Bregenz Bahnhof"
+    ],
+    [
+     "125",
+     "Bregenz-Lochau-Hörbranz",
+     "3",
+     "",
+     "Hörbranz Gemeindeamt"
+    ],
+    [
+     "141",
+     "Bregenz-Hard Bahnhof-Fußach-Lustenau",
+     "3",
+     "",
+     "Bregenz Bahnhof"
+    ],
+    [
+     "162",
+     "Dornbirn-Lustenau",
+     "3",
+     "",
+     "Dornbirn Bahnhof"
+    ],
+    [
+     "184",
+     "Hohenems-Lustenau Industriegebiet Nord",
+     "3",
+     "",
+     "Lustenau Industriegebiet Nord"
+    ],
+    [
+     "207",
+     "(Waldbad Enz-) Dornbirn Sägerbrücke-Inat",
+     "3",
+     "",
+     "Dornbirn Bahnhof"
+    ],
+    [
+     "402",
+     "Feldkirch Katzenturm-Bahnhof-Altenstadt-",
+     "3",
+     "",
+     "Gisingen Milchhof"
+    ],
+    [
+     "445",
+     "Götzis-Klaus-Weiler-Röthis-Sulz-Muntlix-",
+     "3",
+     "",
+     "Tisis Landeskrankenhaus"
+    ],
+    [
+     "530",
+     "Nenzing-Schlins-Satteins-Feldkirch",
+     "3",
+     "",
+     "Feldkirch Busplatz"
+    ],
+    [
+     "641",
+     "Schruns - Vandans - St. Anton i. M. - Ba",
+     "3",
+     "",
+     "Schruns Bahnhof"
+    ],
+    [
+     "31",
+     "Eschen - Bendern - Ruggell Industrie",
+     "3",
+     "",
+     "Eschen Dorfplatz"
+    ],
+    [
+     "760",
+     "St. Anton-St. Christoph-Zürs-Lech",
+     "3",
+     "",
+     "Lech Schlosskopf"
+    ]
+   ],
+   "name": "Timetable Data PTA Vorarlberg Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bim": 2300,
+    "bus": 6432
+   },
+   "formen": 343,
+   "arten": {
+    "0": 7,
+    "3": 34,
+    "715": 28
+   },
+   "beispiele": [
+    [
+     "1",
+     "Linz JKU | Universität - Linz Auwiesen",
+     "0",
+     "",
+     "Linz/Donau JKU I Universität"
+    ],
+    [
+     "103",
+     "Linz Turmstraße - Linz Lißfeld",
+     "3",
+     "",
+     "Linz/Donau Turmstraße"
+    ],
+    [
+     "11",
+     "Leonding Sporthalle Leonding - Linz Pich",
+     "3",
+     "",
+     "Linz/Donau Seidelbastweg"
+    ],
+    [
+     "17",
+     "Linz Fernheizkraftwerk - Leonding Hitzin",
+     "3",
+     "",
+     "Hitzing"
+    ],
+    [
+     "2",
+     "Linz JKU | Universität - Linz solarCity",
+     "0",
+     "",
+     "Linz/Donau solarCity"
+    ],
+    [
+     "25",
+     "Linz Karlhof - Linz Oed",
+     "3",
+     "",
+     "Linz/Donau Oed"
+    ],
+    [
+     "3",
+     "Landgutstraße - Trauner Kreuzung",
+     "0",
+     "",
+     "Linz/Donau Landgutstraße"
+    ],
+    [
+     "38",
+     "Linz Rudolfstraße - Linz Jäger im Tal",
+     "3",
+     "",
+     "Linz/Donau Rudolfstraße"
+    ],
+    [
+     "4",
+     "Landgutstraße - Trauner Kreuzung - Schlo",
+     "0",
+     "",
+     "Linz/Donau Landgutstraße"
+    ],
+    [
+     "43",
+     "Linz Hessenplatz - Traun Stadtfriedhof L",
+     "3",
+     "",
+     "Linz/Donau Hessenplatz"
+    ],
+    [
+     "45",
+     "Linz Stieglbauernstraße - Linz Froschber",
+     "3",
+     "",
+     "Linz/Donau Stieglbauernstraße"
+    ],
+    [
+     "46",
+     "Linz Hafenportal - Linz Froschberg",
+     "3",
+     "",
+     "Linz/Donau Hafenportal"
+    ]
+   ],
+   "name": "Timetable Data Linz AG Flex (GTFS)"
+  },
+  {
+   "fahrten": {
+    "bus": 19347,
+    "regio": 711
+   },
+   "formen": 863,
+   "arten": {
+    "3": 151,
+    "2": 5,
+    "715": 29
+   },
+   "beispiele": [
+    [
+     "1",
+     "Kleßheim Kavalierhaus - Salzburg Salzbur",
+     "3",
+     "",
+     "Messe"
+    ],
+    [
+     "11",
+     "Salzburg Josefiau - Salzburg Salzburgare",
+     "3",
+     "",
+     "Aiglhof - Messe / Arena"
+    ],
+    [
+     "21",
+     "Fürstenbrunn Buskehre - Bergheim S-Bahn",
+     "3",
+     "",
+     "Bergheim"
+    ],
+    [
+     "27",
+     "Salzburg Ferdinand-Hanusch-Platz - Viehh",
+     "3",
+     "",
+     "Walserfeld"
+    ],
+    [
+     "120",
+     "Salzburg - Obertrum - Mitterhof - Mattse",
+     "3",
+     "",
+     "Palting via Mitterhof - Mattsee"
+    ],
+    [
+     "155",
+     "Salzburg - Hof - Faistenau - Tiefbrunnau",
+     "3",
+     "",
+     "Faistenau Schule"
+    ],
+    [
+     "270",
+     "Salzburg - Eben - Zederhaus - St.Michael",
+     "3",
+     "",
+     "Salzburg Hauptbahnhof"
+    ],
+    [
+     "553",
+     "Skibus Dorfgastein - Bad Hofgastein",
+     "3",
+     "",
+     "Dorfgastein Gipfelbahn Fulseck Talstation"
+    ],
+    [
+     "680",
+     "Zell am See - Maishofen - Viehhofen - Sa",
+     "3",
+     "",
+     "Zell am See Bahnhof via Saalbach - Maishofen"
+    ],
+    [
+     "55",
+     "Citybus Bischofshofen Südtiroler Straße ",
+     "3",
+     "",
+     "Mitterbergütten via Zimmerberg"
+    ],
+    [
+     "S1",
+     "Salzburg - Lamprechtshausen",
+     "2",
+     "SLB 57",
+     "Bahnhof"
+    ],
+    [
+     "7",
+     "Salzburg-Süd S-Bahn - Salzburg Salzachse",
+     "3",
+     "",
+     "Salzburg Süd"
+    ]
+   ],
+   "name": "Timetable Data PTA Salzburg Flex (GTFS)"
+  }
+ ]
+}
